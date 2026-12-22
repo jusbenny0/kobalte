@@ -821,6 +821,79 @@ describe("Toast", () => {
 			},
 		);
 
+		it("resumes timers when the focused toast is closed without a focus out event", async () => {
+			const duration = 1000;
+
+			const { getAllByRole, getAllByTestId, queryByRole } = render(() => (
+				<Toast.Region duration={duration}>
+					<Toast.List />
+				</Toast.Region>
+			));
+
+			showToast();
+			showToast();
+			await Promise.resolve();
+			flush();
+
+			// jsdom, like Firefox, doesn't fire `focusout` when the focused element is removed.
+			const closeButton = getAllByTestId("close-button")[0];
+			closeButton.focus();
+			flush();
+			fireEvent.click(closeButton);
+			await Promise.resolve();
+			flush();
+
+			expect(getAllByRole("status")).toHaveLength(1);
+
+			vi.advanceTimersByTime(duration);
+			await Promise.resolve();
+			flush();
+
+			expect(queryByRole("status")).toBeNull();
+
+			// Toasts shown afterwards count down too.
+			showToast();
+			await Promise.resolve();
+			flush();
+
+			expect(getAllByRole("status")).toHaveLength(1);
+
+			vi.advanceTimersByTime(duration);
+			await Promise.resolve();
+			flush();
+
+			expect(queryByRole("status")).toBeNull();
+		});
+
+		it("keeps timers paused when another toast is closed while a toast has focus", async () => {
+			const duration = 1000;
+
+			const { getAllByRole, getAllByTestId } = render(() => (
+				<Toast.Region duration={duration}>
+					<Toast.List />
+				</Toast.Region>
+			));
+
+			const firstId = showToast();
+			showToast();
+			await Promise.resolve();
+			flush();
+
+			getAllByTestId("close-button")[1].focus();
+			flush();
+			toaster.dismiss(firstId);
+			await Promise.resolve();
+			flush();
+
+			expect(getAllByRole("status")).toHaveLength(1);
+
+			vi.advanceTimersByTime(duration * 2);
+			await Promise.resolve();
+			flush();
+
+			expect(getAllByRole("status")).toHaveLength(1);
+		});
+
 		it("focuses the list when pressing the hotkey", async () => {
 			render(() => (
 				<Portal>

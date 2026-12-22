@@ -71,6 +71,8 @@ export function ToastList<T extends ValidComponent = "div">(
 		"onPointerLeave",
 	);
 
+	let focusedElement: Element | null = null;
+
 	const onFocusIn: JSX.EventHandlerUnion<HTMLElement, FocusEvent> = (e) => {
 		callHandler(
 			e,
@@ -78,6 +80,8 @@ export function ToastList<T extends ValidComponent = "div">(
 				| JSX.EventHandlerUnion<HTMLElement, FocusEvent>
 				| undefined,
 		);
+
+		focusedElement = e.target as Element;
 
 		if (context.pauseOnInteraction() && !context.isPaused()) {
 			context.pauseAllTimer();
@@ -91,6 +95,8 @@ export function ToastList<T extends ValidComponent = "div">(
 				| JSX.EventHandlerUnion<HTMLElement, FocusEvent>
 				| undefined,
 		);
+
+		focusedElement = null;
 
 		// The newly focused element isn't inside the toast list.
 		if (!ref()?.contains(e.relatedTarget as HTMLElement)) {
@@ -166,6 +172,18 @@ export function ToastList<T extends ValidComponent = "div">(
 				win.removeEventListener("blur", context.pauseAllTimer);
 				win.removeEventListener("focus", context.resumeAllTimer);
 			};
+		},
+	);
+
+	// Not every browser fires `focusout` when the focused element is removed from the DOM,
+	// so closing a toast that has focus would leave the timers paused.
+	createEffect(
+		() => context.toasts(),
+		() => {
+			if (focusedElement && !focusedElement.isConnected) {
+				focusedElement = null;
+				context.resumeAllTimer();
+			}
 		},
 	);
 
