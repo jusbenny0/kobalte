@@ -230,10 +230,10 @@ export function createSliderState(props: StateOpts): SliderState {
 	};
 
 	const updateDragging = (index: number, dragging: boolean) => {
+		// A drag that is already active must be able to end.
 		if (
-			mergedProps.isDisabled!() ||
 			!isThumbEditable(index) ||
-			(dragging && isReadOnly())
+			(dragging && (mergedProps.isDisabled!() || isReadOnly()))
 		)
 			return;
 
@@ -330,6 +330,9 @@ export function createSliderState(props: StateOpts): SliderState {
 		setThumbDragging: updateDragging,
 		focusedThumb: focusedIndex,
 		setFocusedThumb: (index: number | undefined) => {
+			// Losing focus doesn't end a drag, which still needs its active thumb.
+			if (index === undefined && isDragging().some(Boolean)) return;
+
 			if (index === undefined && dirty) {
 				dirty = false;
 				if (keyboardUpdatePending) {

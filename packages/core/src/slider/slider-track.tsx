@@ -17,6 +17,7 @@ export interface SliderTrackCommonProps<T extends HTMLElement = HTMLElement> {
 	onPointerDown: JSX.EventHandlerUnion<T, PointerEvent>;
 	onPointerMove: JSX.EventHandlerUnion<T, PointerEvent>;
 	onPointerUp: JSX.EventHandlerUnion<T, PointerEvent>;
+	onLostPointerCapture: JSX.EventHandlerUnion<T, PointerEvent>;
 }
 
 export interface SliderTrackRenderProps
@@ -42,6 +43,7 @@ export function SliderTrack<T extends ValidComponent = "div">(
 		"onPointerDown",
 		"onPointerMove",
 		"onPointerUp",
+		"onLostPointerCapture",
 	);
 
 	const [sRect, setRect] = createSignal<DOMRect>();
@@ -75,6 +77,15 @@ export function SliderTrack<T extends ValidComponent = "div">(
 	}
 
 	let startPosition = 0;
+	let isSliding = false;
+
+	const endSlide = () => {
+		if (!isSliding) return;
+
+		isSliding = false;
+		setRect(undefined);
+		context.onSlideEnd?.();
+	};
 
 	const onPointerDown: JSX.EventHandlerUnion<HTMLElement, PointerEvent> = (
 		e,
@@ -90,6 +101,7 @@ export function SliderTrack<T extends ValidComponent = "div">(
 
 		const target = e.target as HTMLElement;
 		target.setPointerCapture(e.pointerId);
+		isSliding = true;
 
 		e.preventDefault();
 		const value = getValueFromPointer(
@@ -135,9 +147,25 @@ export function SliderTrack<T extends ValidComponent = "div">(
 
 		if (target.hasPointerCapture(e.pointerId)) {
 			target.releasePointerCapture(e.pointerId);
-			setRect(undefined);
-			context.onSlideEnd?.();
+			endSlide();
 		}
+	};
+
+	// Every drag ends by losing the pointer capture, but only some of them with a
+	// `pointerup`: a scroll cancels the pointer, and Chromium's context menu just
+	// releases the capture.
+	const onLostPointerCapture: JSX.EventHandlerUnion<
+		HTMLElement,
+		PointerEvent
+	> = (e) => {
+		callHandler(
+			e,
+			props.onLostPointerCapture as
+				| JSX.EventHandlerUnion<HTMLElement, PointerEvent>
+				| undefined,
+		);
+
+		endSlide();
 	};
 
 	return (
@@ -147,6 +175,7 @@ export function SliderTrack<T extends ValidComponent = "div">(
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}
 			onPointerUp={onPointerUp}
+			onLostPointerCapture={onLostPointerCapture}
 			{...context.dataset()}
 			{...others}
 		/>

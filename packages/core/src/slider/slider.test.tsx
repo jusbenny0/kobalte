@@ -119,6 +119,87 @@ describe("Slider dragging", () => {
 		expect(onChangeEnd).toHaveBeenCalledTimes(1);
 		expect(onChangeEnd).toHaveBeenCalledWith([40]);
 	});
+
+	it.each(["track", "thumb"])(
+		"calls onChangeEnd once when a drag on the %s loses the pointer capture",
+		(part) => {
+			const onChangeEnd = vi.fn();
+			const { getByTestId } = render(() => (
+				<TestSlider defaultValue={[20]} onChangeEnd={onChangeEnd} />
+			));
+			flush();
+			mockTrackSize(getByTestId("track"));
+			const target = getByTestId(part);
+
+			fireEvent.pointerDown(target, { pointerId: 1, clientX: 20, clientY: 0 });
+			flush();
+			fireEvent.pointerMove(target, { pointerId: 1, clientX: 40, clientY: 0 });
+			flush();
+			target.releasePointerCapture(1);
+			fireEvent.lostPointerCapture(target, { pointerId: 1 });
+			flush();
+			fireEvent.pointerUp(target, { pointerId: 1, clientX: 40, clientY: 0 });
+			flush();
+
+			expect(onChangeEnd).toHaveBeenCalledExactlyOnceWith([40]);
+		},
+	);
+
+	it("keeps dragging and calls onChangeEnd when the thumb loses focus mid-drag", () => {
+		const onChangeEnd = vi.fn();
+		const { getByTestId } = render(() => (
+			<TestSlider defaultValue={[20]} onChangeEnd={onChangeEnd} />
+		));
+		flush();
+		mockTrackSize(getByTestId("track"));
+		const thumb = getByTestId("thumb");
+
+		fireEvent.pointerDown(thumb, { pointerId: 1, clientX: 20, clientY: 0 });
+		flush();
+		thumb.blur();
+		flush();
+		fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 40, clientY: 0 });
+		flush();
+		fireEvent.pointerUp(thumb, { pointerId: 1, clientX: 40, clientY: 0 });
+		flush();
+
+		expect(onChangeEnd).toHaveBeenCalledExactlyOnceWith([40]);
+	});
+
+	it("ends an active drag when the slider is disabled mid-drag", () => {
+		const [disabled, setDisabled] = createSignal(false);
+		const onChangeEnd = vi.fn();
+		const { getByTestId } = render(() => (
+			<TestSlider
+				defaultValue={[20]}
+				disabled={disabled()}
+				onChangeEnd={onChangeEnd}
+			/>
+		));
+		flush();
+		mockTrackSize(getByTestId("track"));
+		const thumb = getByTestId("thumb");
+
+		fireEvent.pointerDown(thumb, { pointerId: 1, clientX: 20, clientY: 0 });
+		flush();
+		fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 40, clientY: 0 });
+		flush();
+		setDisabled(true);
+		flush();
+		fireEvent.pointerUp(thumb, { pointerId: 1, clientX: 40, clientY: 0 });
+		flush();
+		expect(onChangeEnd).toHaveBeenCalledExactlyOnceWith([40]);
+
+		// A keyboard change is still reported on blur afterwards.
+		setDisabled(false);
+		flush();
+		thumb.focus();
+		fireEvent.keyDown(thumb, { key: "ArrowRight" });
+		flush();
+		thumb.blur();
+		flush();
+		expect(onChangeEnd.mock.calls).toEqual([[[40]], [[41]]]);
+	});
 });
 
 describe("Slider readOnly", () => {
