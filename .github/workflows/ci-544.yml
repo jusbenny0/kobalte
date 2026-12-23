@@ -1,0 +1,53 @@
+name: ci-544
+on:
+  push:
+    branches: [ci/544]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: rm -rf ci-tmp .github/workflows/ci-544.yml
+      - run: git diff --exit-code 86c9c585 --stat -- . ':!packages/core/src' ':!.changeset' ':!ci-tmp' ':!.github'
+      - run: pnpm --filter @kobalte/tests --filter @kobalte/utils run build
+      - if: always()
+        run: pnpm --filter @kobalte/core test
+      - if: always()
+        run: pnpm --filter @kobalte/core test:ssr
+      - if: always()
+        run: pnpm --filter @kobalte/core test:hydrate
+      - if: always()
+        run: pnpm --filter @kobalte/core typecheck
+      - if: always()
+        run: pnpm exec biome ci
+      - if: always()
+        run: pnpm exec prettier . --check
+      - if: always()
+        run: pnpm build:libs
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          set -e
+          for v in main fix; do
+            if [ $v = main ]; then git checkout -q 86c9c585 -- packages/core/src; else git checkout -q HEAD -- packages/core/src; fi
+            KSRC=$PWD/packages/core/src OUT=$PWD/ci-tmp/out-$v pnpm exec vite build --config ci-tmp/app/vite.config.mjs
+          done
+      - run: |
+          cd ci-tmp && npm init -y && npm i playwright@1.61.1 && npx playwright install --with-deps chromium firefox
+          node run.mjs
