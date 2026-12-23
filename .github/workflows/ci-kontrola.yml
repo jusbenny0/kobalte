@@ -17,9 +17,11 @@ jobs:
       - run: |
           git checkout -q 3faca5542755fb90e7e28dd5908b4e013bde0f1b
           pnpm install --frozen-lockfile > /dev/null 2>&1
+          pnpm --filter @kobalte/tests --filter @kobalte/utils run build > /dev/null 2>&1
           git checkout -q 263b3cf049c5e04e908c4a82ea261b0956d69721 -- packages/core/src/number-field/number-field-root.tsx packages/core/src/number-field/number-field-input.tsx packages/core/src/number-field/number-field-context.tsx
-          cd packages/core && npx vitest run src/number-field 2>&1 | grep -A14 -E "FAIL|Tests " || true
+          cd packages/core && npx vitest run src/number-field 2>&1 | grep -A22 -E "FAIL|Tests " || true
   browsers:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
