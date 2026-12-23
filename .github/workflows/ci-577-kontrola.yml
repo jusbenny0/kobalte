@@ -1,0 +1,44 @@
+name: ci-577-kontrola
+on:
+  push:
+    branches: [ci/577-kontrola]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: 'bash {0}' } }
+    env: { FIX: 656bab6c9de1056dfb2ac8e278d58d22debb1f53 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: git checkout -q $FIX && pnpm install --frozen-lockfile && pnpm --filter @kobalte/tests --filter @kobalte/utils run build > /dev/null
+      - name: suites
+        run: |
+          cd packages/core; unset GITHUB_ACTIONS
+          for s in test test:ssr test:hydrate typecheck; do pnpm run $s > /tmp/o 2>&1; echo "== $s rc=$?"; grep -aE "Tests |Test Files|FAIL|error TS" /tmp/o | sort -u | head -20; done
+          cd ../..; pnpm exec biome ci packages/core .changeset 2>&1 | tail -5
+          pnpm exec prettier --check .changeset/accordion-escape.md 2>&1 | tail -3; pnpm exec changeset status 2>&1 | tail -8
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          for v in main fix; do
+            if [ $v = main ]; then git checkout -q 86c9c585 -- packages/core/src; else git checkout -q HEAD -- packages/core/src; fi
+            OUT=$PWD/ci-k/out-$v pnpm exec vite build --config ci-k/app/vite.config.mjs 2>&1 | tail -2
+          done
+          cmp ci-k/out-main/index.html ci-k/out-fix/index.html || true
+      - run: |
+          cd ci-k && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps chromium firefox > /dev/null 2>&1
+          node run.mjs
