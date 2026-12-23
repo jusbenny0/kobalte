@@ -1,0 +1,46 @@
+name: ci-kontrola-readonly
+on:
+  push:
+    branches: [ci/color-readonly-kontrola]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: { FIX: ef104b9a2f72182d05a915b7b90859a777fe1765, BASE: 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: git fetch -q https://github.com/kobaltedev/kobalte main; cp -r ci-k $RUNNER_TEMP/ci-k; git checkout -q $FIX; git status --short
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24" }
+      - run: pnpm install --frozen-lockfile > /dev/null
+      - run: pnpm --filter @kobalte/tests --filter @kobalte/utils run build > /dev/null
+      - name: probe
+        if: always()
+        run: |
+          for v in FIX BASE; do
+            echo "##### $v"; git checkout -q ${!v} -- packages/core/src
+            mkdir -p packages/core/src/zz && cp $RUNNER_TEMP/ci-k/probe.test.tsx packages/core/src/zz/
+            (cd packages/core && npx vitest run src/zz --reporter=verbose 2>&1 | grep -E '✓|×|PICKER|MIDWAY|Tests |AssertionError|Error:' ) || true
+            rm -rf packages/core/src/zz
+          done
+          git checkout -q $FIX -- packages/core/src
+      - name: author tests against main sources
+        if: always()
+        run: |
+          git checkout -q $BASE -- $(git diff --name-only $BASE $FIX -- packages/core/src | grep -v test)
+          (cd packages/core && npx vitest run src/color-area src/color-wheel --reporter=verbose 2>&1 | grep -E '×|Tests |AssertionError' | sort | uniq -c) || true
+          git checkout -q $FIX -- packages/core/src
+      - name: suites
+        if: always()
+        run: pnpm exec biome ci . && (cd packages/core && npx tsc --noEmit -p . | tail -5; npx vitest run 2>&1 | tail -6; pnpm run test:ssr 2>&1 | tail -5; pnpm run test:hydrate 2>&1 | tail -5)
+      - name: touch
+        if: always()
+        run: |
+          cp -r $RUNNER_TEMP/ci-k ci-k; mkdir -p $RUNNER_TEMP/outs $RUNNER_TEMP/pw; VITE=$(ls -d node_modules/vite/bin/vite.js packages/core/node_modules/vite/bin/vite.js 2>/dev/null | head -1)
+          for v in fix:$FIX main:$BASE; do git checkout -q ${v#*:} -- packages/core/src; SRC=$PWD OUT=$RUNNER_TEMP/outs/${v%%:*} node $VITE build --config ci-k/app/vite.config.mjs 2>&1 | tail -2; done
+          cp ci-k/run.mjs $RUNNER_TEMP/pw; cd $RUNNER_TEMP/pw; npm init -y >/dev/null; npm i playwright@1.61.1 >/dev/null; npx playwright install --with-deps chromium >/dev/null 2>&1
+          OUTS=$RUNNER_TEMP/outs node run.mjs
