@@ -164,6 +164,14 @@ export function FileField<T extends ValidComponent = "div">(
 
 		const uploadAcceptedFiles = acceptedFiles.map(toUploadFile);
 
+		// The input holds only the last pick, with its rejected files, and nothing that was dropped.
+		// A single file field keeps its file when the new one is rejected.
+		const keepsFiles = mergedProps.multiple || acceptedFiles.length === 0;
+		setInputFiles([
+			...(keepsFiles ? snapshot(acceptedFilesState).map((f) => f.file) : []),
+			...acceptedFiles,
+		]);
+
 		if (mergedProps.multiple) {
 			setAcceptedFilesState((prevAcceptedFiles) => [
 				...prevAcceptedFiles,
@@ -208,7 +216,11 @@ export function FileField<T extends ValidComponent = "div">(
 			}
 			input.files = dataTransfer.files;
 		} catch {
-			input.value = "";
+			// Without a `DataTransfer` the input can only be cleared, so do that only
+			// when it holds a file the field does not.
+			if (Array.from(input.files ?? []).some((f) => !files.includes(f))) {
+				input.value = "";
+			}
 		}
 	};
 
