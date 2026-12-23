@@ -2,10 +2,11 @@ import { parseColor } from "@k/colors/index.tsx";
 import { render } from "@solidjs/web";
 import * as A from "@k/color-area/index.tsx";
 import * as W from "@k/color-wheel/index.tsx";
-const ro = new URLSearchParams(location.search).get("ro") === "1";
+import { createSignal } from "solid-js";
+const [ro, setRo] = createSignal(new URLSearchParams(location.search).get("ro") === "1"); (window as any).setRo = setRo;
 const log: string[] = ((window as any).log = []);
 const p = (n: string) => ({
-	readOnly: ro,
+	get readOnly() { return ro(); },
 	onChange: (c: any) => log.push(`${n} change ${c.toString("hsl")}`),
 	onChangeEnd: (c: any) => log.push(`${n} end ${c.toString("hsl")}`),
 });

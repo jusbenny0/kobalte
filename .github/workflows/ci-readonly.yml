@@ -38,5 +38,5 @@ jobs:
           SRC=$PWD OUT=$RUNNER_TEMP/outs/fix node $VITE build --config ci-tmp/app/vite.config.mjs 2>&1 | tail -3
           git checkout -q $BASE -- packages/core/src
           SRC=$PWD OUT=$RUNNER_TEMP/outs/main node $VITE build --config ci-tmp/app/vite.config.mjs 2>&1 | tail -3
-          mkdir $RUNNER_TEMP/pw && cp ci-tmp/run.mjs $RUNNER_TEMP/pw && cd $RUNNER_TEMP/pw && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps chromium > /dev/null 2>&1
-          OUTS=$RUNNER_TEMP/outs node run.mjs
+          mkdir $RUNNER_TEMP/pw && cp ci-tmp/run.mjs ci-tmp/reset.mjs $RUNNER_TEMP/pw && cd $RUNNER_TEMP/pw && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps chromium > /dev/null 2>&1
+          OUTS=$RUNNER_TEMP/outs node run.mjs; OUTS=$RUNNER_TEMP/outs node reset.mjs
