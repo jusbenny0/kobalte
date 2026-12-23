@@ -1,6 +1,6 @@
 import { callHandler } from "@kobalte/utils";
 import type { JSX, ValidComponent } from "@solidjs/web";
-import { createSignal, omit, untrack } from "solid-js";
+import { createSignal, omit, onCleanup, untrack } from "solid-js";
 
 import { useFormControlContext } from "../form-control/index.ts";
 import {
@@ -17,6 +17,7 @@ export interface SliderTrackCommonProps<T extends HTMLElement = HTMLElement> {
 	onPointerDown: JSX.EventHandlerUnion<T, PointerEvent>;
 	onPointerMove: JSX.EventHandlerUnion<T, PointerEvent>;
 	onPointerUp: JSX.EventHandlerUnion<T, PointerEvent>;
+	onLostPointerCapture: JSX.EventHandlerUnion<T, PointerEvent>;
 }
 
 export interface SliderTrackRenderProps
@@ -42,6 +43,7 @@ export function SliderTrack<T extends ValidComponent = "div">(
 		"onPointerDown",
 		"onPointerMove",
 		"onPointerUp",
+		"onLostPointerCapture",
 	);
 
 	const [sRect, setRect] = createSignal<DOMRect>();
@@ -75,6 +77,23 @@ export function SliderTrack<T extends ValidComponent = "div">(
 	}
 
 	let startPosition = 0;
+	// The active drag. A second pointer takes it over, the first one is then
+	// ignored even though it still holds its own pointer capture.
+	let slide: { pointerId: number; index: number } | undefined;
+
+	const endSlide = (pointerId: number) => {
+		if (slide?.pointerId !== pointerId) return;
+
+		const { index } = slide;
+		slide = undefined;
+		setRect(undefined);
+		context.onSlideEnd?.(index);
+	};
+
+	// A removed element doesn't receive the end of its drag.
+	onCleanup(() => {
+		if (slide) context.state.cancelThumbDragging(slide.index);
+	});
 
 	const onPointerDown: JSX.EventHandlerUnion<HTMLElement, PointerEvent> = (
 		e,
@@ -89,6 +108,7 @@ export function SliderTrack<T extends ValidComponent = "div">(
 		if (formControlContext.isReadOnly()) return;
 
 		const target = e.target as HTMLElement;
+		if (slide) endSlide(slide.pointerId);
 		target.setPointerCapture(e.pointerId);
 
 		e.preventDefault();
@@ -97,8 +117,9 @@ export function SliderTrack<T extends ValidComponent = "div">(
 		);
 		startPosition =
 			context.state.orientation() === "horizontal" ? e.clientX : e.clientY;
-		const closestIndex = getClosestValueIndex(context.state.values(), value);
-		context.onSlideStart?.(closestIndex, value);
+		const index = getClosestValueIndex(context.state.values(), value);
+		slide = { pointerId: e.pointerId, index };
+		context.onSlideStart?.(index, value);
 	};
 
 	const onPointerMove: JSX.EventHandlerUnion<HTMLElement, PointerEvent> = (
@@ -113,11 +134,17 @@ export function SliderTrack<T extends ValidComponent = "div">(
 
 		const target = e.target as HTMLElement;
 
-		if (target.hasPointerCapture(e.pointerId)) {
-			context.onSlideMove?.({
-				deltaX: e.clientX - startPosition,
-				deltaY: e.clientY - startPosition,
-			});
+		if (
+			slide?.pointerId === e.pointerId &&
+			target.hasPointerCapture(e.pointerId)
+		) {
+			context.onSlideMove?.(
+				{
+					deltaX: e.clientX - startPosition,
+					deltaY: e.clientY - startPosition,
+				},
+				slide.index,
+			);
 			startPosition =
 				context.state.orientation() === "horizontal" ? e.clientX : e.clientY;
 		}
@@ -135,9 +162,25 @@ export function SliderTrack<T extends ValidComponent = "div">(
 
 		if (target.hasPointerCapture(e.pointerId)) {
 			target.releasePointerCapture(e.pointerId);
-			setRect(undefined);
-			context.onSlideEnd?.();
+			endSlide(e.pointerId);
 		}
+	};
+
+	// Every drag ends by losing the pointer capture, but only some of them with a
+	// `pointerup`: a scroll cancels the pointer, and Chromium's context menu just
+	// releases the capture.
+	const onLostPointerCapture: JSX.EventHandlerUnion<
+		HTMLElement,
+		PointerEvent
+	> = (e) => {
+		callHandler(
+			e,
+			props.onLostPointerCapture as
+				| JSX.EventHandlerUnion<HTMLElement, PointerEvent>
+				| undefined,
+		);
+
+		endSlide(e.pointerId);
 	};
 
 	return (
@@ -147,6 +190,7 @@ export function SliderTrack<T extends ValidComponent = "div">(
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}
 			onPointerUp={onPointerUp}
+			onLostPointerCapture={onLostPointerCapture}
 			{...context.dataset()}
 			{...others}
 		/>

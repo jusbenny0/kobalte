@@ -17,9 +17,9 @@ export interface SliderContextValue {
 	thumbs: Accessor<CollectionItemWithRef[]>;
 	onSlideStart: ((index: number, value: number) => void) | undefined;
 	onSlideMove:
-		| ((deltas: { deltaX: number; deltaY: number }) => void)
+		| ((deltas: { deltaX: number; deltaY: number }, index?: number) => void)
 		| undefined;
-	onSlideEnd: (() => void) | undefined;
+	onSlideEnd: ((index?: number) => void) | undefined;
 	onStepKeyDown: (event: KeyboardEvent, index: number) => void;
 	isSlidingFromLeft: () => boolean;
 	isSlidingFromBottom: () => boolean;
