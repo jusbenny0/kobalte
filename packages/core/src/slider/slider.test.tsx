@@ -56,6 +56,16 @@ function TwoThumbSlider(props: Slider.SliderRootProps & { thumbs: number[] }) {
 	);
 }
 
+function pointer(
+	type: "Down" | "Move" | "Up",
+	target: HTMLElement,
+	pointerId: number,
+	clientX: number,
+) {
+	fireEvent[`pointer${type}`](target, { pointerId, clientX, clientY: 0 });
+	flush();
+}
+
 /** Drags horizontally by `steps` moves of `dx` pixels each. */
 function drag(target: HTMLElement, steps: number, dx: number, start = 0) {
 	fireEvent.pointerDown(target, { pointerId: 1, clientX: start, clientY: 0 });
@@ -250,7 +260,7 @@ describe("Slider dragging", () => {
 		expect(onChangeEnd.mock.calls).toEqual([[[30, 70]], [[30, 71]]]);
 	});
 
-	it("ends the previous drag when a second pointer presses the track", () => {
+	it("drags two thumbs at once from the track", () => {
 		const onChangeEnd = vi.fn();
 		const { getByTestId } = render(() => (
 			<TwoThumbSlider thumbs={[0, 1]} onChangeEnd={onChangeEnd} />
@@ -259,20 +269,139 @@ describe("Slider dragging", () => {
 		const track = getByTestId("track");
 		mockTrackSize(track);
 
-		fireEvent.pointerDown(track, { pointerId: 1, clientX: 30, clientY: 0 });
-		flush();
-		fireEvent.pointerDown(track, { pointerId: 2, clientX: 70, clientY: 0 });
-		flush();
-		fireEvent.pointerUp(track, { pointerId: 2, clientX: 70, clientY: 0 });
-		flush();
-		fireEvent.pointerUp(track, { pointerId: 1, clientX: 30, clientY: 0 });
-		flush();
+		pointer("Down", track, 1, 30);
+		pointer("Down", track, 2, 70);
+		pointer("Move", track, 1, 35);
+		pointer("Move", track, 2, 65);
+		pointer("Up", track, 2, 65);
+		expect(onChangeEnd).not.toHaveBeenCalled();
 
+		pointer("Up", track, 1, 35);
+		expect(onChangeEnd).toHaveBeenCalledExactlyOnceWith([35, 65]);
+	});
+
+	it("hands a drag over from the thumb to the track", () => {
+		const onChange = vi.fn();
+		const onChangeEnd = vi.fn();
+		const { getByTestId } = render(() => (
+			<TestSlider
+				defaultValue={[20]}
+				onChange={onChange}
+				onChangeEnd={onChangeEnd}
+			/>
+		));
+		flush();
+		const track = getByTestId("track");
+		const thumb = getByTestId("thumb");
+		mockTrackSize(track);
+
+		pointer("Down", thumb, 1, 20);
+		pointer("Move", thumb, 1, 50);
+		pointer("Down", track, 2, 60);
+		pointer("Up", track, 2, 60);
+		expect(onChangeEnd.mock.calls).toEqual([[[50]], [[60]]]);
+
+		// The first pointer no longer moves or ends anything.
+		pointer("Move", thumb, 1, 70);
+		pointer("Up", thumb, 1, 70);
+		expect(onChange.mock.calls).toEqual([[[50]], [[60]]]);
+		expect(onChangeEnd).toHaveBeenCalledTimes(2);
+	});
+
+	it("hands a drag over from the track to the thumb", () => {
+		const onChange = vi.fn();
+		const onChangeEnd = vi.fn();
+		const { getByTestId } = render(() => (
+			<TestSlider
+				defaultValue={[20]}
+				onChange={onChange}
+				onChangeEnd={onChangeEnd}
+			/>
+		));
+		flush();
+		const track = getByTestId("track");
+		const thumb = getByTestId("thumb");
+		mockTrackSize(track);
+
+		pointer("Down", track, 1, 50);
+		pointer("Down", thumb, 2, 50);
+		expect(onChangeEnd.mock.calls).toEqual([[[50]]]);
+
+		pointer("Move", track, 1, 90);
+		pointer("Up", track, 1, 90);
+		pointer("Move", thumb, 2, 60);
+		pointer("Move", thumb, 2, 70);
+		expect(onChangeEnd).toHaveBeenCalledTimes(1);
+
+		pointer("Up", thumb, 2, 70);
+		expect(onChange.mock.calls).toEqual([[[50]], [[60]], [[70]]]);
+		expect(onChangeEnd.mock.calls).toEqual([[[50]], [[70]]]);
+	});
+
+	it("reports a keyboard change once when the thumb loses focus mid-drag", () => {
+		const onChangeEnd = vi.fn();
+		const { getByTestId } = render(() => (
+			<TestSlider defaultValue={[20]} onChangeEnd={onChangeEnd} />
+		));
+		flush();
+		const thumb = getByTestId("thumb");
+		mockTrackSize(getByTestId("track"));
+
+		pointer("Down", thumb, 1, 20);
+		pointer("Move", thumb, 1, 40);
+		fireEvent.keyDown(thumb, { key: "ArrowRight" });
+		flush();
+		thumb.blur();
+		flush();
+		expect(onChangeEnd).not.toHaveBeenCalled();
+
+		pointer("Up", thumb, 1, 40);
+		thumb.blur();
+		flush();
+		expect(onChangeEnd).toHaveBeenCalledExactlyOnceWith([41]);
+	});
+
+	it("ends a drag whose pointer is pressed again without a release", () => {
+		const onChangeEnd = vi.fn();
+		const { getByTestId } = render(() => (
+			<TwoThumbSlider thumbs={[0, 1]} onChangeEnd={onChangeEnd} />
+		));
+		flush();
+		mockTrackSize(getByTestId("track"));
+		const first = getByTestId("thumb-0");
+		const second = getByTestId("thumb-1");
+
+		pointer("Down", first, 1, 20);
+		pointer("Move", first, 1, 30);
+		pointer("Down", second, 1, 80);
+		pointer("Move", second, 1, 70);
+		pointer("Up", second, 1, 70);
 		expect(onChangeEnd.mock.calls).toEqual([[[30, 80]], [[30, 70]]]);
 	});
 
+	it("drops a drag from the track when its thumb is removed", () => {
+		const [thumbs, setThumbs] = createSignal([0, 1]);
+		const onChangeEnd = vi.fn();
+		const { getByTestId } = render(() => (
+			<TwoThumbSlider thumbs={thumbs()} onChangeEnd={onChangeEnd} />
+		));
+		flush();
+		const track = getByTestId("track");
+		mockTrackSize(track);
+
+		pointer("Down", track, 1, 70);
+		setThumbs([0]);
+		flush();
+		pointer("Move", track, 1, 60);
+		pointer("Up", track, 1, 60);
+		expect(onChangeEnd).not.toHaveBeenCalled();
+
+		drag(getByTestId("thumb-0"), 1, 5, 20);
+		expect(onChangeEnd).toHaveBeenCalledExactlyOnceWith([25, 70]);
+	});
+
 	it.each([
-		{ part: "track", from: [30, 70], to: 50, expected: [30, 50] },
+		{ part: "track", from: [30, 40], to: 50, expected: [50, 80] },
 		{ part: "thumb-0", from: [20, 22], to: 42, expected: [40, 80] },
 	])(
 		"follows the second pointer on the $part after the first one is released",

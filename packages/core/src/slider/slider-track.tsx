@@ -76,23 +76,19 @@ export function SliderTrack<T extends ValidComponent = "div">(
 		);
 	}
 
-	let startPosition = 0;
-	// The active drag. A second pointer takes it over, the first one is then
-	// ignored even though it still holds its own pointer capture.
-	let slide: { pointerId: number; index: number } | undefined;
+	// The last position of each pointer that was pressed on the track.
+	const startPositions = new Map<number, number>();
 
 	const endSlide = (pointerId: number) => {
-		if (slide?.pointerId !== pointerId) return;
+		if (!startPositions.delete(pointerId)) return;
 
-		const { index } = slide;
-		slide = undefined;
 		setRect(undefined);
-		context.onSlideEnd?.(index);
+		context.onSlideEnd?.(pointerId);
 	};
 
 	// A removed element doesn't receive the end of its drag.
 	onCleanup(() => {
-		if (slide) context.state.cancelThumbDragging(slide.index);
+		context.cancelSlides((_, pointerId) => startPositions.has(pointerId));
 	});
 
 	const onPointerDown: JSX.EventHandlerUnion<HTMLElement, PointerEvent> = (
@@ -108,18 +104,18 @@ export function SliderTrack<T extends ValidComponent = "div">(
 		if (formControlContext.isReadOnly()) return;
 
 		const target = e.target as HTMLElement;
-		if (slide) endSlide(slide.pointerId);
 		target.setPointerCapture(e.pointerId);
 
 		e.preventDefault();
 		const value = getValueFromPointer(
 			context.state.orientation() === "horizontal" ? e.clientX : e.clientY,
 		);
-		startPosition =
-			context.state.orientation() === "horizontal" ? e.clientX : e.clientY;
+		startPositions.set(
+			e.pointerId,
+			context.state.orientation() === "horizontal" ? e.clientX : e.clientY,
+		);
 		const index = getClosestValueIndex(context.state.values(), value);
-		slide = { pointerId: e.pointerId, index };
-		context.onSlideStart?.(index, value);
+		context.onSlideStart?.(index, value, e.pointerId);
 	};
 
 	const onPointerMove: JSX.EventHandlerUnion<HTMLElement, PointerEvent> = (
@@ -134,19 +130,20 @@ export function SliderTrack<T extends ValidComponent = "div">(
 
 		const target = e.target as HTMLElement;
 
-		if (
-			slide?.pointerId === e.pointerId &&
-			target.hasPointerCapture(e.pointerId)
-		) {
+		const startPosition = startPositions.get(e.pointerId);
+
+		if (startPosition !== undefined && target.hasPointerCapture(e.pointerId)) {
 			context.onSlideMove?.(
 				{
 					deltaX: e.clientX - startPosition,
 					deltaY: e.clientY - startPosition,
 				},
-				slide.index,
+				e.pointerId,
 			);
-			startPosition =
-				context.state.orientation() === "horizontal" ? e.clientX : e.clientY;
+			startPositions.set(
+				e.pointerId,
+				context.state.orientation() === "horizontal" ? e.clientX : e.clientY,
+			);
 		}
 	};
 
@@ -166,9 +163,8 @@ export function SliderTrack<T extends ValidComponent = "div">(
 		}
 	};
 
-	// Every drag ends by losing the pointer capture, but only some of them with a
-	// `pointerup`: a scroll cancels the pointer, and Chromium's context menu just
-	// releases the capture.
+	// Every drag ends by losing the pointer capture, but not always with a
+	// `pointerup`, for example when a scroll cancels the pointer.
 	const onLostPointerCapture: JSX.EventHandlerUnion<
 		HTMLElement,
 		PointerEvent

@@ -343,7 +343,8 @@ export function createSliderState(props: StateOpts): SliderState {
 		},
 		focusedThumb: focusedIndex,
 		setFocusedThumb: (index: number | undefined) => {
-			if (index === undefined && dirty) {
+			// A drag that is still active reports the change when it ends.
+			if (index === undefined && dirty && !isDragging().some(Boolean)) {
 				dirty = false;
 				if (keyboardUpdatePending) {
 					pendingBlurCommit = true;

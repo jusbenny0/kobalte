@@ -239,8 +239,21 @@ export function SliderRoot<T extends ValidComponent = "div">(
 	// Indexed by thumb, several of them can be dragged at once.
 	const currentPositions: (number | undefined)[] = [];
 	let trackRect: DOMRect | undefined;
-	const onSlideStart = (index: number, value: number) => {
+	// The thumb each pointer drags, whether it was pressed on the thumb or on the
+	// track. The last pointer pressed on a thumb owns it, earlier ones are ignored.
+	const slides = new Map<number, number>();
+	const getSlidingThumb = (pointerId?: number) =>
+		pointerId === undefined ? state.focusedThumb() : slides.get(pointerId);
+
+	const onSlideStart = (index: number, value: number, pointerId?: number) => {
 		if (isReadOnly()) return;
+
+		for (const [activePointerId, activeIndex] of slides) {
+			if (activePointerId === pointerId || activeIndex === index) {
+				onSlideEnd(activePointerId);
+			}
+		}
+		if (pointerId !== undefined) slides.set(pointerId, index);
 
 		trackRect = trackRef()?.getBoundingClientRect();
 		state.setFocusedThumb(index);
@@ -251,8 +264,9 @@ export function SliderRoot<T extends ValidComponent = "div">(
 
 	const onSlideMove = (
 		{ deltaX, deltaY }: { deltaX: number; deltaY: number },
-		index = state.focusedThumb(),
+		pointerId?: number,
 	) => {
+		const index = getSlidingThumb(pointerId);
 		if (isReadOnly() || index === undefined) return;
 
 		const rect = trackRect ?? (trackRect = trackRef()!.getBoundingClientRect());
@@ -287,13 +301,24 @@ export function SliderRoot<T extends ValidComponent = "div">(
 		}
 	};
 
-	const onSlideEnd = (index = state.focusedThumb()) => {
-		trackRect = undefined;
+	const onSlideEnd = (pointerId?: number) => {
+		const index = getSlidingThumb(pointerId);
 		if (index === undefined) return;
 
+		trackRect = undefined;
+		if (pointerId !== undefined) slides.delete(pointerId);
 		state.setThumbDragging(index, false);
 		// The thumb may have been removed during the drag.
 		(thumbs()[index]?.ref() as HTMLElement | undefined)?.focus();
+	};
+
+	const cancelSlides: SliderContextValue["cancelSlides"] = (matches) => {
+		for (const [pointerId, index] of slides) {
+			if (!matches(index, pointerId)) continue;
+
+			slides.delete(pointerId);
+			state.cancelThumbDragging(index);
+		}
 	};
 
 	const onHomeKeyDown = (event: KeyboardEvent) => {
@@ -392,6 +417,7 @@ export function SliderRoot<T extends ValidComponent = "div">(
 		onSlideStart,
 		onSlideMove,
 		onSlideEnd,
+		cancelSlides,
 		onStepKeyDown,
 		isSlidingFromLeft,
 		isSlidingFromBottom,

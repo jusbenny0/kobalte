@@ -154,22 +154,19 @@ export function SliderThumb<T extends ValidComponent = "span">(
 		return context.inverted() ? "translateX(50%)" : "translateX(-50%)";
 	};
 
-	let startPosition = 0;
-	// The active drag. A second pointer takes it over, the first one is then
-	// ignored even though it still holds its own pointer capture.
-	let slide: { pointerId: number; index: number } | undefined;
+	// The last position of each pointer that was pressed on the thumb.
+	const startPositions = new Map<number, number>();
 
 	const endSlide = (pointerId: number) => {
-		if (slide?.pointerId !== pointerId) return;
-
-		const { index } = slide;
-		slide = undefined;
-		context.onSlideEnd?.(index);
+		if (startPositions.delete(pointerId)) context.onSlideEnd?.(pointerId);
 	};
+
+	// A removed thumb is no longer in the collection when it is cleaned up.
+	let lastIndex = -1;
 
 	// A removed element doesn't receive the end of its drag.
 	onCleanup(() => {
-		if (slide) context.state.cancelThumbDragging(slide.index);
+		context.cancelSlides((slideIndex) => slideIndex === lastIndex);
 	});
 
 	const onKeyDown: JSX.EventHandlerUnion<any, KeyboardEvent> = (e) => {
@@ -188,16 +185,16 @@ export function SliderThumb<T extends ValidComponent = "span">(
 			target.focus();
 			return;
 		}
-		if (slide) endSlide(slide.pointerId);
 		target.setPointerCapture(e.pointerId);
 		target.focus();
 
-		startPosition =
-			context.state.orientation() === "horizontal" ? e.clientX : e.clientY;
+		startPositions.set(
+			e.pointerId,
+			context.state.orientation() === "horizontal" ? e.clientX : e.clientY,
+		);
 
 		if (value() !== undefined) {
-			slide = { pointerId: e.pointerId, index: index() };
-			context.onSlideStart?.(slide.index, value()!);
+			context.onSlideStart?.(index(), value()!, e.pointerId);
 		}
 	};
 
@@ -207,18 +204,19 @@ export function SliderThumb<T extends ValidComponent = "span">(
 
 		const target = e.currentTarget as HTMLElement;
 
-		if (
-			slide?.pointerId === e.pointerId &&
-			target.hasPointerCapture(e.pointerId)
-		) {
+		const startPosition = startPositions.get(e.pointerId);
+
+		if (startPosition !== undefined && target.hasPointerCapture(e.pointerId)) {
 			const delta = {
 				deltaX: e.clientX - startPosition,
 				deltaY: e.clientY - startPosition,
 			};
 
-			context.onSlideMove?.(delta, slide.index);
-			startPosition =
-				context.state.orientation() === "horizontal" ? e.clientX : e.clientY;
+			context.onSlideMove?.(delta, e.pointerId);
+			startPositions.set(
+				e.pointerId,
+				context.state.orientation() === "horizontal" ? e.clientX : e.clientY,
+			);
 		}
 	};
 
@@ -234,9 +232,8 @@ export function SliderThumb<T extends ValidComponent = "span">(
 		}
 	};
 
-	// Every drag ends by losing the pointer capture, but only some of them with a
-	// `pointerup`: a scroll cancels the pointer, and Chromium's context menu just
-	// releases the capture.
+	// Every drag ends by losing the pointer capture, but not always with a
+	// `pointerup`, for example when a scroll cancels the pointer.
 	const onLostPointerCapture: JSX.EventHandlerUnion<any, PointerEvent> = (
 		e,
 	) => {
@@ -262,6 +259,7 @@ export function SliderThumb<T extends ValidComponent = "span">(
 		() => index(),
 		(index) => {
 			if (index >= 0) {
+				lastIndex = index;
 				context.state.setThumbEditable(index, true);
 			}
 		},
