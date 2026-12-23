@@ -28,11 +28,20 @@ K.push(
 const N = [];
 for (const m of ["un", "str", "raw"]) for (const f of [true, false]) for (const t of ["1.5", "1.05", "-3", ".5", "1234.5"]) N.push([`number ${m} f=${f} ${t}`, { m, t: "number", o: { format: f } }, [...t, "<blur>"]]);
 K.length = 0;
-for (const f of [true, false]) for (const [t, o] of [["1234x", {}], ["1.x", {}], ["-x", {}], ["1234.5 ", {}], ["150x", { maxValue: 100 }], ["1234", {}], ["1234.50", {}], ["12x34", {}]]) for (const m of ["un", "str", "raw"])
- K.push([`odmitnuto ${m} f=${f} "${t}"`, { m, o: { ...o, format: f } }, [...t, "<blur>"]]);
-K.push(["odmitnuto Enter", {}, [..."1234x", "Enter"]], ["mena odmitnuto", { o: { formatOptions: { style: "currency", currency: "USD" } } }, [..."1234.5x", "<blur>"]]);
+const M = { o: { maxValue: 100 } }, X = [..."150x"], Y = [..."1234x"];
+for (const m of ["un", "str", "raw"]) K.push([`enter submit ${m}`, { m, ...M }, [...X, "Enter", "<blur>"]], [`blur ${m}`, { m, ...M }, [...X, "<blur>"]]);
+K.push(["enter submit bez odmitnuti", M, [..."150", "Enter", "<blur>"]], ["enter pd odmitnuto", { pd: 1, ...M }, [...X, "Enter", "<blur>"]], ["enter pd", { pd: 1, ...M }, [..."150", "Enter", "<blur>"]],
+ ["klik submit", M, [...X, "<s>"]], ["klik +", {}, [...Y, "<up>", "<blur>"]], ["klik + max", M, [...X, "<up>", "<blur>"]], ["kolecko", {}, [...Y, "<wheel>", "<blur>"]], ["sipka", {}, [...Y, "ArrowDown", "Enter", "<blur>"]], ["reset", { v: 7 }, [...Y, "<reset>", "<blur>"]],
+ ["odpojeni", {}, [...Y, e("setShow(false)")]], ["odpojeni max str", { m: "str", ...M }, [...X, e("setShow(false)")]], ["odpojeni bez odmitnuti", M, [..."150", e("setShow(false)")]], ["odpojeni submitem", { us: 1, ...M }, [...X, "Enter"]],
+ ["readOnly", M, [...X, e("setRo(true)"), "<blur>"]], ["readOnly enter", M, [...X, e("setRo(true)"), "Enter", "<blur>"]], ["readOnly bez odmitnuti", M, [..."150", e("setRo(true)"), "<blur>"]],
+ ["disabled", M, [...X, e("setDis(true)"), "<blur>", e("setDis(false)")]], ["disabled bez odmitnuti", M, [..."150", e("setDis(true)"), "<blur>", e("setDis(false)")]],
+ ["enter odjinud", M, [...X, "<blur>", "<benter>", ..."7", "<blur>"]], ["enter odjinud raw", { m: "raw" }, ["<benter>", ..."1.x", "<blur>"]],
+ ["rodic drzi 5", { m: "noparent" }, [..."1x", "<blur>"]], ["rodic round", { m: "round" }, [..."1.6x", "<blur>"]], ["rodic tam a zpet", { m: "str" }, [...Y, e("setV(7000)"), e("setV('1234')"), "<blur>"]], ["rodic tam a zpet 2", { m: "str" }, [..."1234", e("setV(7000)"), e("setV('1234')"), "<blur>"]],
+ ["vlozeni odmitnute", M, [..."150", e("document.execCommand('insertText', false, 'abc')"), "<blur>"]],
+ ["ime odmitnute", {}, [..."1234", ["ime", "x"], ["imec", "x"], "Enter", "<blur>"]], ["ime ok", {}, [["ime", "1"], ["ime", "12"], ["imec", "1234."], "<blur>"]]);
+for (const t of ["1234.5", "1.5", "150", "999"]) for (const f of [true, false]) K.push([`number f=${f} ${t}`, { t: "number", o: { format: f } }, [...t, "<blur>"]]);
 const T = {};
-for (const bn of process.env.BR.split(",")) for (const v of ["main", "fix"]) {
+for (const bn of process.env.BR.split(",")) for (const v of ["main", "prev", "fix"]) {
  const br = await pw[bn].launch();
  for (const [name, q, steps] of K) {
   const p = await br.newPage(); p.setDefaultTimeout(4000); const errs = []; p.on("pageerror", (x) => errs.push(x.message.slice(0, 90)));
@@ -43,12 +52,13 @@ for (const bn of process.env.BR.split(",")) for (const v of ["main", "fix"]) {
    const seq = [];
    for (const s of steps) {
     if (Array.isArray(s) && s[0] === "eval") await p.evaluate(s[1]);
+    else if (Array.isArray(s) && s[0] === "imec") { if (bn !== "chromium") continue; const c = await p.context().newCDPSession(p); await c.send("Input.insertText", { text: s[1] }); }
     else if (Array.isArray(s)) { if (bn !== "chromium") continue; const c = await p.context().newCDPSession(p); await c.send("Input.imeSetComposition", { text: s[1], selectionStart: s[1].length, selectionEnd: s[1].length }); }
-    else if (s === "<blur>") await p.click("#b"); else if (s === "<reset>") await p.click("#reset");
+    else if (s === "<blur>") await p.click("#b"); else if (s === "<s>") await p.click("#s"); else if (s === "<up>") await p.click("#up"); else if (s === "<benter>") { await p.focus("#b"); await p.keyboard.press("Enter"); } else if (s === "<wheel>") { await i.hover(); await p.mouse.wheel(0, -10); await p.waitForTimeout(80); } else if (s === "<reset>") await p.click("#reset");
     else if (s.length > 1) await p.keyboard.press(s); else await p.keyboard.type(s);
-    await p.waitForTimeout(15); seq.push(await i.inputValue());
+    await p.waitForTimeout(15); seq.push(await p.evaluate(() => document.querySelector("#i")?.value ?? "PRYC"));
    }
-   out = seq.join(" > ") + ` [h=${await p.inputValue("#h")}] ` + (await p.evaluate(() => c.join(" ")));
+   out = seq.join(" > ") + ` [h=${await p.evaluate(() => document.querySelector("#h")?.value)}] ` + (await p.evaluate(() => c.join(" ")));
   } catch (x) { out = "ERR " + x.message.split("\n")[0].slice(0, 120); }
   if (errs.length) out += " !! " + [...new Set(errs)].join(" / ");
   (((T[name] ??= {})[out] ??= [])).push(bn[0] + ":" + v); await Promise.race([p.close(), new Promise((r) => setTimeout(r, 2000))]);

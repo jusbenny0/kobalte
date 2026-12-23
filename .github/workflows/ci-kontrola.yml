@@ -5,6 +5,20 @@ on:
 permissions:
   contents: read
 jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24" }
+      - run: |
+          git checkout -q 3faca5542755fb90e7e28dd5908b4e013bde0f1b
+          pnpm install --frozen-lockfile > /dev/null 2>&1
+          git checkout -q 263b3cf049c5e04e908c4a82ea261b0956d69721 -- packages/core/src/number-field/number-field-root.tsx packages/core/src/number-field/number-field-input.tsx packages/core/src/number-field/number-field-context.tsx
+          cd packages/core && npx vitest run src/number-field 2>&1 | grep -A14 -E "FAIL|Tests " || true
   browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -29,7 +43,8 @@ jobs:
             cd $GITHUB_WORKSPACE
           }
           build main 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb
-          build fix 263b3cf049c5e04e908c4a82ea261b0956d69721
+          build prev 263b3cf049c5e04e908c4a82ea261b0956d69721
+          build fix 3faca5542755fb90e7e28dd5908b4e013bde0f1b
       - run: cd ci-kontrola && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps ${{ matrix.br }} 2>&1 | tail -5
         timeout-minutes: 20
       - run: cd ci-kontrola && OUTS=$RUNNER_TEMP/outs BR=${{ matrix.br }} timeout 1200 node run.mjs
