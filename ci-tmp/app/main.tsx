@@ -4,6 +4,7 @@ import { I18nProvider } from "@k/i18n/index.tsx";
 import * as N from "@k/number-field/index.tsx";
 const q = new URLSearchParams(location.search);
 const log: any[] = ((window as any).log = []);
+const raws: any[] = ((window as any).raws = []);
 const mode = q.get("m") ?? "un";
 const o: any = JSON.parse(q.get("o") ?? "{}");
 if (o.allowedInput) o.allowedInput = new RegExp(o.allowedInput);
@@ -19,10 +20,10 @@ const App = () => {
 		: mode === "const" ? { value: v(), onChange: (x: any) => log.push(x) }
 		: mode === "cap" ? { value: v(), onChange: (x: any) => { log.push(x); if (!(num(x) > 100)) setV(x); } }
 		: {};
-	const common = mode === "un" ? { onChange: (x: any) => log.push(x) } : {};
+	const common = { onRawValueChange: (x: any) => raws.push(String(x)), ...(mode === "un" ? { onChange: (x: any) => log.push(x) } : {}) };
 	return <form onSubmit={(e: any) => e.preventDefault()}>
 		<N.Root name="a" {...common} {...o} {...p()}>
-			<N.Input id="i" onChange={() => { (window as any).changes = ((window as any).changes ?? 0) + 1; }} />
+			<N.Input id="i" {...(q.has("t") ? { type: q.get("t") } : {})} onChange={() => { (window as any).changes = ((window as any).changes ?? 0) + 1; }} />
 			<N.HiddenInput id="h" />
 			<N.IncrementTrigger id="up">+</N.IncrementTrigger>
 		</N.Root>

@@ -5,13 +5,36 @@ on:
 permissions:
   contents: read
 jobs:
-  history:
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm -F @kobalte/core run test:ssr
+        if: always()
+      - run: pnpm -F @kobalte/core run test:hydrate
+        if: always()
+      - run: pnpm -F @kobalte/core run typecheck
+        if: always()
+      - run: pnpm exec biome ci packages .changeset
+        if: always()
+      - name: new tests on the previous version
+        if: always()
+        run: |
+          git fetch -q --depth 1 origin 263b3cf049c5e04e908c4a82ea261b0956d69721
+          git checkout -q FETCH_HEAD -- packages/core/src/number-field/number-field-root.tsx packages/core/src/number-field/number-field-input.tsx packages/core/src/number-field/number-field-context.tsx
+          cd packages/core && npx vitest run src/number-field 2>&1 | grep -E '×|Tests' || true
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix:
-        ref: ["217cba2^"]
+      matrix: { br: [chromium, firefox, webkit] }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -19,12 +42,19 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: "24" }
       - run: |
-          cp ci-tmp/hist.txt $RUNNER_TEMP/
-          git checkout -q ${{ matrix.ref }}
-          pnpm install --frozen-lockfile > install.log 2>&1 || { tail -5 install.log; exit 1; }
-          pnpm -F @kobalte/utils build || true
-          cat $RUNNER_TEMP/hist.txt >> packages/core/src/number-field/number-field.test.tsx
-          cd packages/core
-          node -p "'solid ' + require('./node_modules/solid-js/package.json').version"
-          npx vitest run src/number-field -t history > out.log 2>&1 || true
-          grep HIST out.log || tail -40 out.log
+          set -e
+          git fetch -q https://github.com/kobaltedev/kobalte main
+          mkdir -p $RUNNER_TEMP/outs
+          build() {
+            git worktree add -q --detach $RUNNER_TEMP/w-$1 $2; cp -r ci-tmp $RUNNER_TEMP/w-$1/; cd $RUNNER_TEMP/w-$1
+            pnpm install --frozen-lockfile > install.log 2>&1
+            VITE=$(ls -d node_modules/vite/bin/vite.js packages/core/node_modules/vite/bin/vite.js 2>/dev/null | head -1)
+            SRC=$PWD OUT=$RUNNER_TEMP/outs/$1 node $VITE build --config ci-tmp/app/vite.config.mjs 2>&1 | tail -3
+            cd $GITHUB_WORKSPACE
+          }
+          build main 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb
+          build prev 263b3cf049c5e04e908c4a82ea261b0956d69721
+          build fix 3faca5542755fb90e7e28dd5908b4e013bde0f1b
+      - run: cd ci-tmp && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps ${{ matrix.br }} 2>&1 | tail -5
+        timeout-minutes: 20
+      - run: cd ci-tmp && VS=main,prev,fix OUTS=$RUNNER_TEMP/outs BR=${{ matrix.br }} timeout 1200 node run.mjs

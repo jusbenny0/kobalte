@@ -27,6 +27,14 @@ S.push(
  ['delete middle',{},[...'1.05','<ArrowLeft>','<ArrowLeft>','<Delete>','<blur>']],['undo typing back',{v:1000},['<Backspace>','0','<blur>']],['readonly',{v:5,o:{readOnly:true}},[...'1.','<blur>']],
  ['type=number-less paste',{},['<paste>','<blur>']],['only minus blur',{},['-','<blur>']],['only minus blur plain',{o:nf},['-','<blur>']],
  ['number string plain',{o:nf,m:'str',v:'1'},[...'.0','5','<blur>']]);
+for (const [n,q] of [['fmt',{}],['plain',{o:nf}],['str fmt',{m:'str',v:''}],['num fmt',{m:'num',v:''}],['raw fmt',{m:'raw'}],['str plain',{m:'str',v:'',o:nf}]])
+ for (const t of ['1234x','1.x','-x','1.5x','12']) for (const e of ['<blur>','<Enter>']) S.push([`REJ ${n} ${t} ${e}`,q,[...t,e,...(e=='<Enter>'?['<blur>']:[])]]);
+for (const e of ['<blur>','<Enter>','<jsblur>']) S.push([`REJ max ${e}`,{o:{maxValue:100}},[...'150x',e,'<blur>']],[`REJ min ${e}`,{o:{minValue:10}},[...'5x',e,'<blur>']],
+ [`REJ usd ${e}`,{o:{formatOptions:{style:'currency',currency:'USD'}}},[...'1234.5x',e,'<blur>']],[`REJ de ${e}`,{l:'de-DE'},[...'1234,5x',e,'<blur>']]);
+S.push(['REJ then type',{},[...'1234x5','<blur>']],['REJ arrow',{},[...'1234x','<ArrowUp>','<blur>']],['REJ reset',{v:1000},['5','x','<reset>']],['REJ paste',{},['<paste>','x','<blur>']],
+ ['REJ const',{m:'const',v:4},[...'0x','<blur>']],['REJ allowed',{o:{allowedInput:'[0-9]'}},[...'1234.','<blur>']],
+ ['REJ parent',{m:'num',v:''},[...'1.','<set>','<blur>','<set1>','<blur>']],['REJ untouched',{v:5,o:{minValue:10}},['<blur>']],
+ ['REJ number type',{o:nf,t:'number'},[...'1.5','<blur>']],['REJ number type neg',{o:nf,t:'number'},[...'-3','<Enter>','<blur>']]);
 let n=0; const table={};
 for (const b of (process.env.BR||'chromium,firefox').split(',')) { const br=await ({chromium,firefox,webkit})[b].launch(b=='chromium'&&process.env.CHROME?{executablePath:process.env.CHROME}:{});
  for (const v of VS) if(!fs.existsSync(D+'/'+v+'/index.html')) console.log('NO BUILD',v); else for (const [name,q,steps] of S) { const p=await br.newPage(); p.setDefaultTimeout(3000); const errs=[]; p.on('pageerror',e=>errs.push(e.message.slice(0,100))); let out;
@@ -36,11 +44,11 @@ for (const b of (process.env.BR||'chromium,firefox').split(',')) { const br=awai
    const seq=[];
    for (const s of steps) {
     if(s=='<blur>')await p.evaluate(()=>document.querySelector('#other').focus()); else if(s=='<wheel>'){await i.hover();await p.mouse.wheel(0,-10);await p.waitForTimeout(80)}
-    else if(s=='<up>')await p.click('#up'); else if(s=='<reset>')await p.click('#reset'); else if(s=='<clear>')await p.evaluate(()=>setV('')); else if(s=='<set>')await p.evaluate(()=>setV('7000'));
+    else if(s=='<up>')await p.click('#up'); else if(s=='<reset>')await p.click('#reset'); else if(s=='<clear>')await p.evaluate(()=>setV('')); else if(s=='<set>')await p.evaluate(()=>setV('7000')); else if(s=='<set1>')await p.evaluate(()=>setV(1)); else if(s=='<jsblur>')await p.evaluate(()=>document.activeElement.blur());
     else if(s=='<paste>')await i.evaluate(e=>document.execCommand('insertText',false,'-1,234.50')); else if(s[0]=='<')await p.keyboard.press(s.slice(1,-1)); else await p.keyboard.press(s);
     await p.waitForTimeout(8); seq.push(await i.evaluate(e=>e.value+(document.activeElement===e&&e.selectionStart!==e.value.length?'@'+e.selectionStart:''))); }
-   const f=await p.evaluate(()=>({h:document.querySelector('#h').value,now:document.querySelector('#i').getAttribute('aria-valuenow'),log:log.join('|'),ch:window.changes??0}));
-   out=`${seq.join(' > ')}  [form=${f.h} now=${f.now} change=${f.ch}] onChange ${f.log}`;
+   const f=await p.evaluate(()=>({h:document.querySelector('#h').value,now:document.querySelector('#i').getAttribute('aria-valuenow'),raws:raws.join('|'),log:log.join('|'),ch:window.changes??0}));
+   out=`${seq.join(' > ')}  [form=${f.h} now=${f.now} change=${f.ch}] onChange ${f.log} raw ${f.raws}`;
   } catch(e){out='ERR '+e.message.slice(0,150)} if(errs.length)out+=' PAGEERR '+errs[0];
   ((table[name]??={})[out]??=[]).push(b[0]+':'+v); await p.close(); }
  await Promise.race([br.close(),new Promise(r=>setTimeout(r,5000))]); }
