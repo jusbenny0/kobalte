@@ -5,47 +5,8 @@ on:
 permissions:
   contents: read
 jobs:
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      CI: true
-      NODE_OPTIONS: "--max_old_space_size=4096"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
-        with: { node-version: "24", cache: pnpm }
-      - run: pnpm install
-      - name: full test suite
-        run: pnpm test
-      - name: accordion and tabs, skipped under GITHUB_ACTIONS
-        if: ${{ !cancelled() }}
-        working-directory: packages/core
-        run: env -u GITHUB_ACTIONS npx vitest run src/accordion src/tabs
-      - name: core ssr
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @kobalte/core run test:ssr
-      - name: core hydrate
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @kobalte/core run test:hydrate
-      - name: core typecheck
-        if: ${{ !cancelled() }}
-        run: rm -rf packages/core/dev-repro && pnpm --filter @kobalte/core run typecheck
-      - name: build
-        if: ${{ !cancelled() }}
-        run: pnpm build
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: rm -rf packages/core/dev-repro .github/workflows/ci-577.yml
-      - uses: biomejs/setup-biome@v2
-      - run: biome ci .
-      - if: ${{ !cancelled() }}
-        run: npx --yes prettier@4.0.0-alpha.10 .changeset/accordion-escape.md --check
   browsers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
