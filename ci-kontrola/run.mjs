@@ -27,8 +27,10 @@ K.push(
 );
 const N = [];
 for (const m of ["un", "str", "raw"]) for (const f of [true, false]) for (const t of ["1.5", "1.05", "-3", ".5", "1234.5"]) N.push([`number ${m} f=${f} ${t}`, { m, t: "number", o: { format: f } }, [...t, "<blur>"]]);
-if (process.env.BR !== "webkit") K.length = 0;
-K.push(...N);
+K.length = 0;
+for (const f of [true, false]) for (const [t, o] of [["1234x", {}], ["1.x", {}], ["-x", {}], ["1234.5 ", {}], ["150x", { maxValue: 100 }], ["1234", {}], ["1234.50", {}], ["12x34", {}]]) for (const m of ["un", "str", "raw"])
+ K.push([`odmitnuto ${m} f=${f} "${t}"`, { m, o: { ...o, format: f } }, [...t, "<blur>"]]);
+K.push(["odmitnuto Enter", {}, [..."1234x", "Enter"]], ["mena odmitnuto", { o: { formatOptions: { style: "currency", currency: "USD" } } }, [..."1234.5x", "<blur>"]]);
 const T = {};
 for (const bn of process.env.BR.split(",")) for (const v of ["main", "fix"]) {
  const br = await pw[bn].launch();
