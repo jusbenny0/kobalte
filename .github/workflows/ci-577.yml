@@ -1,0 +1,76 @@
+name: ci-577
+on:
+  push:
+    branches: [ci/577]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: true
+      NODE_OPTIONS: "--max_old_space_size=4096"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install
+      - name: full test suite
+        run: pnpm test
+      - name: accordion and tabs, skipped under GITHUB_ACTIONS
+        if: ${{ !cancelled() }}
+        working-directory: packages/core
+        run: env -u GITHUB_ACTIONS npx vitest run src/accordion src/tabs
+      - name: core ssr
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @kobalte/core run test:ssr
+      - name: core hydrate
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @kobalte/core run test:hydrate
+      - name: core typecheck
+        if: ${{ !cancelled() }}
+        run: rm -rf packages/core/dev-repro && pnpm --filter @kobalte/core run typecheck
+      - name: build
+        if: ${{ !cancelled() }}
+        run: pnpm build
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf packages/core/dev-repro .github/workflows/ci-577.yml
+      - uses: biomejs/setup-biome@v2
+      - run: biome ci .
+      - if: ${{ !cancelled() }}
+        run: npx --yes prettier@4.0.0-alpha.10 .changeset/accordion-escape.md --check
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install
+      - name: playwright
+        run: |
+          mkdir "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm i playwright@1.56.1 >/dev/null
+          npx playwright install --with-deps chromium firefox >/dev/null
+          echo "PW=$RUNNER_TEMP/pw" >> "$GITHUB_ENV"
+      - name: before and after
+        working-directory: packages/core
+        run: |
+          run() {
+            npx vite serve dev-repro -c dev-repro/vite.config.ts > vite.log 2>&1 & V=$!
+            for i in $(seq 60); do curl -sf localhost:5284/index.html >/dev/null && break; sleep 1; done
+            for b in chromium firefox; do timeout 300 node dev-repro/run.mjs $b > $1-$b.txt || { cat $1-$b.txt vite.log; exit 1; }; done
+            kill $V; pkill -f "vite serve dev-repro" || true; sleep 2
+          }
+          run after
+          git show 86c9c585:packages/core/src/accordion/accordion-root.tsx > src/accordion/accordion-root.tsx
+          run before
+          echo "=== AFTER chromium"; cat after-chromium.txt
+          echo "=== BEFORE chromium"; cat before-chromium.txt
+          echo "=== chromium vs firefox"; diff after-chromium.txt after-firefox.txt && diff before-chromium.txt before-firefox.txt && echo same
