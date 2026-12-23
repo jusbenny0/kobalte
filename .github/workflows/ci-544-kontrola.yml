@@ -1,0 +1,60 @@
+name: ci-544-kontrola
+on:
+  push:
+    branches: [ci/544-kontrola]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: rm -rf ci-k .github/workflows/ci-544-kontrola.yml
+      - run: git diff --stat 662980814c16a5e0f14eaadd6d4dd238a3422b4f -- packages .changeset | tee /tmp/d; test ! -s /tmp/d
+      - run: pnpm --filter @kobalte/tests --filter @kobalte/utils run build
+      - run: pnpm --filter @kobalte/core test
+      - if: always()
+        run: pnpm --filter @kobalte/core test:ssr
+      - if: always()
+        run: pnpm --filter @kobalte/core test:hydrate
+      - if: always()
+        run: pnpm --filter @kobalte/core typecheck
+      - if: always()
+        run: pnpm exec biome ci
+      - if: always()
+        run: pnpm build:libs
+      - name: new tests on old source
+        if: always()
+        run: |
+          git checkout 86c9c585 -- packages/core/src/menu
+          cd packages/core && pnpm exec vitest run src/menubar || true
+      - name: new tests on first commit
+        if: always()
+        run: |
+          git checkout 73a74a4e -- packages/core/src/menu
+          cd packages/core && pnpm exec vitest run src/menubar || true
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          set -e
+          for v in main fix; do
+            if [ $v = main ]; then git checkout -q 86c9c585 -- packages/core/src; else git checkout -q HEAD -- packages/core/src; fi
+            OUT=$PWD/ci-k/out-$v pnpm exec vite build --config ci-k/app/vite.config.mjs
+          done
+      - run: |
+          cd ci-k && npm init -y >/dev/null && npm i playwright@1.61.1 && npx playwright install --with-deps chromium firefox >/dev/null
+          node run.mjs
