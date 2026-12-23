@@ -1,0 +1,82 @@
+name: ci-284-v4
+on:
+  push:
+    branches: [ci/284-v4]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: true
+      NODE_OPTIONS: "--max_old_space_size=4096"
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install
+      - name: full test suite
+        run: pnpm test
+      - name: core ssr
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @kobalte/core run test:ssr
+      - name: core hydrate
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @kobalte/core run test:hydrate
+      - name: core typecheck
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @kobalte/core run typecheck
+      - name: build
+        if: ${{ !cancelled() }}
+        run: pnpm build
+      - name: new tests on the v3 sources (failures expected)
+        if: ${{ !cancelled() }}
+        run: |
+          git fetch -q origin fix/284-slider-change-end-v3
+          F="create-slider-state.ts slider-context.tsx slider-root.tsx slider-thumb.tsx slider-track.tsx"
+          cd packages/core/src/slider
+          for f in $F; do git show FETCH_HEAD:packages/core/src/slider/$f > $f; done
+          cd ../..; npx vitest run src/slider || true
+          git checkout -- src/slider
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: drop the CI helpers
+        run: rm -rf packages/core/dev-repro .github/workflows/ci-284-v4.yml
+      - uses: biomejs/setup-biome@v2
+      - run: biome ci .
+      - name: prettier, whole repo
+        if: ${{ !cancelled() }}
+        run: npx --yes prettier@4.0.0-alpha.10 . --check
+      - name: prettier, changeset
+        if: ${{ !cancelled() }}
+        run: npx --yes prettier@4.0.0-alpha.10 .changeset/slider-change-end-interrupted-drag.md --check
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install
+      - name: start vite
+        working-directory: packages/core
+        run: |
+          (npx vite serve dev-repro -c dev-repro/v4.vite.config.ts > vite.log 2>&1 &)
+          for i in $(seq 60); do curl -sf localhost:5284/v4.html >/dev/null && break; sleep 1; done
+      - name: chrome
+        working-directory: packages/core
+        run: |
+          google-chrome --version
+          mkdir -p "$RUNNER_TEMP/c"
+          TMPDIR="$RUNNER_TEMP/c" CHROME=$(which google-chrome) timeout 300 node dev-repro/cdp.mjs | sed 's/ *$//' | tee out.txt
+          diff dev-repro/expected.txt out.txt
+      - name: firefox
+        if: ${{ !cancelled() }}
+        working-directory: packages/core
+        run: GECKO="$GECKOWEBDRIVER/geckodriver" timeout 300 node dev-repro/firefox.mjs
