@@ -20,6 +20,7 @@ for (const [n, t] of [["chromium", chromium], ["firefox", firefox]]) {
 		await step("open", () => ev(() => setOpen(true)));
 		await step("scroll5", async () => { for (let i = 1; i <= 5; i++) { await ev((y) => scrollTo(0, y), 700 + i * 10); await wait(p, 100); } });
 		await step("flip", () => ev(() => scrollTo(0, 330)));
+		await step("flipTwoScrolls", async () => { await ev(() => scrollTo(0, 700)); await wait(p, 150); await ev(() => scrollTo(0, 330)); });
 		await step("close", () => ev(() => setOpen(false)));
 		await step("reopen", () => ev(() => setOpen(true)));
 		await step("flipBack", () => ev(() => scrollTo(0, 700)));
@@ -35,6 +36,7 @@ for (const [n, t] of [["chromium", chromium], ["firefox", firefox]]) {
 	{ for (const v of ["main", "fix"]) { const p = await page(v, "select"); const r = {}; await p.evaluate(() => scrollTo(0, 700)); await p.click("#t"); await wait(p); r.open = sum(await take(p)); console.log("CALLS", n, v, "select", JSON.stringify(r), p.errs.join("|")); await p.close(); } }
 	// Safe area: cache the polygon, change the layout, then probe points that are in or out of the *current* area.
 	const actions = {
+		growOneSide: () => { const c = document.querySelector("#c"); c.style.width = "400px"; },
 		none: () => {},
 		growWidth: () => { document.querySelector("#c").style.width = "420px"; },
 		shrinkWidth: () => { document.querySelector("#c").style.width = "60px"; },
@@ -65,7 +67,7 @@ for (const [n, t] of [["chromium", chromium], ["firefox", firefox]]) {
 					if (!(await p.locator("#c").count())) { res.push("closed-by-action"); continue; }
 					const t1 = await p.locator("#t").boundingBox(), c1 = await p.locator("#c").boundingBox();
 					const below = c1.y > t1.y; const near = below ? c1.y - 3 : c1.y + c1.height + 3;
-					const pt = probe === "left" ? [c1.x + 8, near] : probe === "right" ? [c1.x + c1.width - 8, near] : probe === "mid" ? [t1.x + t1.width / 2, (below ? t1.y + t1.height + c1.y : t1.y + c1.y + c1.height) / 2] : [c1.x + c1.width + 60, below ? c1.y + c1.height + 40 : c1.y - 5];
+					const pt = probe === "left" ? [(() => { const g = below ? c1.y - t1.y - t1.height : t1.y - c1.y - c1.height; return c1.x + (Math.max(0, t1.x - c1.x) * 3) / g + 6; })(), near] : probe === "right" ? [(() => { const g = below ? c1.y - t1.y - t1.height : t1.y - c1.y - c1.height; const R = c1.x + c1.width; return R - (Math.max(0, R - t1.x - t1.width) * 3) / g - 6; })(), near] : probe === "mid" ? [t1.x + t1.width / 2, (below ? t1.y + t1.height + c1.y : t1.y + c1.y + c1.height) / 2] : [c1.x + c1.width + 60, below ? c1.y + c1.height + 40 : c1.y - 5];
 					await p.mouse.move(...pt); await wait(p, 120);
 					res.push((below ? "b" : "t") + ":" + probe + "=" + ((await p.locator("#c").count()) ? "open" : "closed"));
 				} catch (e) { res.push("ERR " + e.message.slice(0, 80)); }
