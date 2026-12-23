@@ -307,127 +307,6 @@ describe("FileField", () => {
 		}
 	});
 
-	describe("hidden input files", () => {
-		const a = new File(["a"], "a.txt", { type: "text/plain" });
-		const b = new File(["b"], "b.txt", { type: "text/plain" });
-		const c = new File(["c"], "c.txt", { type: "text/plain" });
-		const large = new File(["large"], "large.txt", { type: "text/plain" });
-
-		// jsdom has no DataTransfer.
-		class DataTransferStub {
-			files: File[] = [];
-			items = { add: (file: File) => this.files.push(file) };
-		}
-		const { createObjectURL, revokeObjectURL } = URL;
-
-		beforeEach(() => {
-			let nextUrl = 0;
-			URL.createObjectURL = () => `blob:file-${nextUrl++}`;
-			URL.revokeObjectURL = () => {};
-			vi.stubGlobal("DataTransfer", DataTransferStub);
-		});
-
-		afterEach(() => {
-			vi.unstubAllGlobals();
-			URL.createObjectURL = createObjectURL;
-			URL.revokeObjectURL = revokeObjectURL;
-		});
-
-		function renderField(props: FileField.FileFieldRootOptions = {}) {
-			const { container, getByTestId } = render(() => (
-				<FileField.Root maxFiles={5} maxFileSize={2} {...props}>
-					<FileField.Dropzone data-testid="dropzone" />
-					<FileField.HiddenInput />
-				</FileField.Root>
-			));
-			const input = container.querySelector(
-				'input[type="file"]',
-			) as HTMLInputElement;
-			// jsdom only takes a real FileList.
-			Object.defineProperty(input, "files", { value: [], writable: true });
-
-			return {
-				input,
-				// `toEqual` treats any two files as equal, so compare the names.
-				names: () => Array.from(input.files ?? [], (file) => file.name),
-				pick(...files: File[]) {
-					(input as { files: unknown }).files = files;
-					fireEvent.change(input);
-					flush();
-				},
-				drop(...files: File[]) {
-					fireEvent.drop(getByTestId("dropzone"), {
-						dataTransfer: { types: ["Files"], files },
-					});
-					flush();
-				},
-			};
-		}
-
-		it("holds every accepted file of a multiple field", () => {
-			const { names, pick, drop } = renderField({ multiple: true });
-
-			pick(a);
-			pick(b);
-			expect(names()).toEqual(["a.txt", "b.txt"]);
-
-			drop(c);
-			expect(names()).toEqual(["a.txt", "b.txt", "c.txt"]);
-		});
-
-		it("does not hold rejected files", () => {
-			const { names, pick } = renderField({ multiple: true });
-
-			pick(large);
-			expect(names()).toEqual([]);
-
-			pick(a, large);
-			expect(names()).toEqual(["a.txt"]);
-		});
-
-		it("replaces the file of a single file field and keeps it after a rejection", () => {
-			const { names, pick, drop } = renderField();
-
-			pick(a);
-			drop(b);
-			expect(names()).toEqual(["b.txt"]);
-
-			pick(large);
-			expect(names()).toEqual(["b.txt"]);
-
-			drop(a, c);
-			expect(names()).toEqual(["b.txt"]);
-		});
-
-		it("is up to date when the callbacks run", () => {
-			const seen: unknown[] = [];
-			const record = () => seen.push(names());
-			const { names, pick } = renderField({
-				multiple: true,
-				onFileAccept: record,
-				onFileReject: record,
-				onFileChange: record,
-			});
-
-			pick(a, large);
-			expect(seen).toEqual([["a.txt"], ["a.txt"], ["a.txt"]]);
-		});
-
-		it("keeps the picked files without DataTransfer, but not rejected ones", () => {
-			vi.stubGlobal("DataTransfer", undefined);
-			const { input, names, pick, drop } = renderField({ multiple: true });
-			const clear = vi.spyOn(input, "value", "set");
-
-			pick(a);
-			drop(b);
-			expect(names()).toEqual(["a.txt"]);
-			expect(clear).not.toHaveBeenCalled();
-
-			pick(large);
-			expect(clear).toHaveBeenCalledWith("");
-		});
-	});
-
 	describe("Dropzone", () => {
 		function renderAnatomy(
 			props: { allowDragAndDrop?: boolean; onFileChange?: () => void } = {},
@@ -685,6 +564,127 @@ describe("FileField", () => {
 			} finally {
 				diagnostics.stop();
 			}
+		});
+	});
+
+	describe("hidden input files", () => {
+		const a = new File(["a"], "a.txt", { type: "text/plain" });
+		const b = new File(["b"], "b.txt", { type: "text/plain" });
+		const c = new File(["c"], "c.txt", { type: "text/plain" });
+		const large = new File(["large"], "large.txt", { type: "text/plain" });
+
+		// jsdom has no DataTransfer.
+		class DataTransferStub {
+			files: File[] = [];
+			items = { add: (file: File) => this.files.push(file) };
+		}
+		const { createObjectURL, revokeObjectURL } = URL;
+
+		beforeEach(() => {
+			let nextUrl = 0;
+			URL.createObjectURL = () => `blob:file-${nextUrl++}`;
+			URL.revokeObjectURL = () => {};
+			vi.stubGlobal("DataTransfer", DataTransferStub);
+		});
+
+		afterEach(() => {
+			vi.unstubAllGlobals();
+			URL.createObjectURL = createObjectURL;
+			URL.revokeObjectURL = revokeObjectURL;
+		});
+
+		function renderField(props: FileField.FileFieldRootOptions = {}) {
+			const { container, getByTestId } = render(() => (
+				<FileField.Root maxFiles={5} maxFileSize={2} {...props}>
+					<FileField.Dropzone data-testid="dropzone" />
+					<FileField.HiddenInput />
+				</FileField.Root>
+			));
+			const input = container.querySelector(
+				'input[type="file"]',
+			) as HTMLInputElement;
+			// jsdom only takes a real FileList.
+			Object.defineProperty(input, "files", { value: [], writable: true });
+
+			return {
+				input,
+				// `toEqual` treats any two files as equal, so compare the names.
+				names: () => Array.from(input.files ?? [], (file) => file.name),
+				pick(...files: File[]) {
+					(input as { files: unknown }).files = files;
+					fireEvent.change(input);
+					flush();
+				},
+				drop(...files: File[]) {
+					fireEvent.drop(getByTestId("dropzone"), {
+						dataTransfer: { types: ["Files"], files },
+					});
+					flush();
+				},
+			};
+		}
+
+		it("holds every accepted file of a multiple field", () => {
+			const { names, pick, drop } = renderField({ multiple: true });
+
+			pick(a);
+			pick(b);
+			expect(names()).toEqual(["a.txt", "b.txt"]);
+
+			drop(c);
+			expect(names()).toEqual(["a.txt", "b.txt", "c.txt"]);
+		});
+
+		it("does not hold rejected files", () => {
+			const { names, pick } = renderField({ multiple: true });
+
+			pick(large);
+			expect(names()).toEqual([]);
+
+			pick(a, large);
+			expect(names()).toEqual(["a.txt"]);
+		});
+
+		it("replaces the file of a single file field and keeps it after a rejection", () => {
+			const { names, pick, drop } = renderField();
+
+			pick(a);
+			drop(b);
+			expect(names()).toEqual(["b.txt"]);
+
+			pick(large);
+			expect(names()).toEqual(["b.txt"]);
+
+			drop(a, c);
+			expect(names()).toEqual(["b.txt"]);
+		});
+
+		it("is up to date when the callbacks run", () => {
+			const seen: unknown[] = [];
+			const record = () => seen.push(names());
+			const { names, pick } = renderField({
+				multiple: true,
+				onFileAccept: record,
+				onFileReject: record,
+				onFileChange: record,
+			});
+
+			pick(a, large);
+			expect(seen).toEqual([["a.txt"], ["a.txt"], ["a.txt"]]);
+		});
+
+		it("keeps the picked files without DataTransfer, but not rejected ones", () => {
+			vi.stubGlobal("DataTransfer", undefined);
+			const { input, names, pick, drop } = renderField({ multiple: true });
+			const clear = vi.spyOn(input, "value", "set");
+
+			pick(a);
+			drop(b);
+			expect(names()).toEqual(["a.txt"]);
+			expect(clear).not.toHaveBeenCalled();
+
+			pick(large);
+			expect(clear).toHaveBeenCalledWith("");
 		});
 	});
 });
