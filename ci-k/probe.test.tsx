@@ -27,6 +27,7 @@ function stubPointerCapture() {
 		proto.releasePointerCapture = original.release;
 	});
 }
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 const Area = (p: any) => <A.Root data-testid="r" {...p}><A.Background data-testid="bg"><A.Thumb data-testid="t"><A.HiddenInputX data-testid="x" /><A.HiddenInputY data-testid="y" /></A.Thumb></A.Background></A.Root>;
 const Wheel = (p: any) => <W.Root data-testid="r" {...p}><W.Track data-testid="bg"><W.Thumb data-testid="t"><W.Input data-testid="x" /></W.Thumb></W.Track></W.Root>;
 const Slid = (p: any) => <S.Root data-testid="r" {...p} defaultValue={[40]}><S.Track data-testid="bg"><S.Thumb data-testid="t"><S.Input data-testid="x" /></S.Thumb></S.Track></S.Root>;
