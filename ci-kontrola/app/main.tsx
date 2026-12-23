@@ -26,7 +26,7 @@ const App = () => {
 	else if (m.startsWith("raw")) Object.defineProperty(p, "rawValue", { enumerable: true, get: () => r() });
 	else if (q.has("v")) p.defaultValue = JSON.parse(q.get("v")!);
 	return <form onSubmit={(e: any) => { e.preventDefault(); c.push("SUBMIT:" + new FormData(e.currentTarget).get("a")); }}>
-		<N.Root {...p}><N.Input id="i" onChange={() => { c.push("change"); }} /><N.HiddenInput id="h" /><N.IncrementTrigger id="up">+</N.IncrementTrigger></N.Root>
+		<N.Root {...p}><N.Input id="i" type={(q.get("t") ?? "text") as any} onChange={() => { c.push("change"); }} /><N.HiddenInput id="h" /><N.IncrementTrigger id="up">+</N.IncrementTrigger></N.Root>
 		<button type="submit" id="s">s</button><button type="reset" id="reset">r</button><button type="button" id="b">b</button>
 	</form>;
 };

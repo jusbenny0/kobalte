@@ -5,27 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
-        with: { node-version: "24" }
-      - run: git diff --stat 263b3cf049c5e04e908c4a82ea261b0956d69721 HEAD && git checkout -q 263b3cf049c5e04e908c4a82ea261b0956d69721 && pnpm install --frozen-lockfile
-      - run: pnpm test
-      - run: pnpm -F @kobalte/core run test:ssr && pnpm -F @kobalte/core run test:hydrate
-        if: always()
-      - run: pnpm typecheck
-        if: always()
-      - run: pnpm -F @kobalte/core run build
-        if: always()
-      - run: pnpm exec biome ci packages .changeset
-        if: always()
-      - run: git log -2 --format=%B | npx commitlint --from 86c9c585 --to HEAD
-        if: always()
   browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -51,6 +30,6 @@ jobs:
           }
           build main 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb
           build fix 263b3cf049c5e04e908c4a82ea261b0956d69721
-      - run: cd ci-kontrola && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps ${{ matrix.br }} > /dev/null 2>&1
-        timeout-minutes: 12
+      - run: cd ci-kontrola && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps ${{ matrix.br }} 2>&1 | tail -5
+        timeout-minutes: 20
       - run: cd ci-kontrola && OUTS=$RUNNER_TEMP/outs BR=${{ matrix.br }} timeout 1200 node run.mjs

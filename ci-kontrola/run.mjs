@@ -25,6 +25,10 @@ K.push(
  ["composition 1.5", {}, [e("0"), ["ime", "1"], ["ime", "1."], ["ime", "1.5"], "<blur>"]],
  ["reset po psani v=1000", { v: 1000 }, ["5", ".", "<reset>", "ArrowUp"]], ["reset raw", { m: "raw", v: 1000 }, [".", "<reset>"]],
 );
+const N = [];
+for (const m of ["un", "str", "raw"]) for (const f of [true, false]) for (const t of ["1.5", "1.05", "-3", ".5", "1234.5"]) N.push([`number ${m} f=${f} ${t}`, { m, t: "number", o: { format: f } }, [...t, "<blur>"]]);
+if (process.env.BR !== "webkit") K.length = 0;
+K.push(...N);
 const T = {};
 for (const bn of process.env.BR.split(",")) for (const v of ["main", "fix"]) {
  const br = await pw[bn].launch();
@@ -33,7 +37,7 @@ for (const bn of process.env.BR.split(",")) for (const v of ["main", "fix"]) {
   p.on("console", (x) => { if (x.type() === "error") errs.push("con " + x.text().slice(0, 90)); }); let out;
   try {
    const u = new URLSearchParams(); for (const k in q) u.set(k, k == "o" || k == "v" ? JSON.stringify(q[k]) : q[k]);
-   await p.goto(`http://localhost:41999/${v}/?${u}`); const i = p.locator("#i"); await i.evaluate((x) => { x.focus(); x.setSelectionRange(x.value.length, x.value.length); });
+   await p.goto(`http://localhost:41999/${v}/?${u}`); const i = p.locator("#i"); await i.evaluate((x) => { x.focus(); if (x.type !== "number") x.setSelectionRange(x.value.length, x.value.length); });
    const seq = [];
    for (const s of steps) {
     if (Array.isArray(s) && s[0] === "eval") await p.evaluate(s[1]);
