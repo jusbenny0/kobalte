@@ -1,0 +1,37 @@
+name: ci-284-v4-kontrola
+on:
+  push:
+    branches: [ci/284-v4-kontrola]
+permissions:
+  contents: read
+jobs:
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        src: [fix, main]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install
+      - if: matrix.src == 'main'
+        run: git checkout 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb -- packages/core/src/slider
+      - name: playwright
+        run: |
+          mkdir "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm i playwright@1.56.1 && npx playwright install --with-deps chromium firefox
+      - name: run
+        working-directory: packages/core
+        run: |
+          (npx vite serve dev-repro -c dev-repro/v4.vite.config.ts > vite.log 2>&1 &)
+          for i in $(seq 60); do curl -sf localhost:5284/k.html >/dev/null && break; sleep 1; done
+          cp dev-repro/k.mjs "$RUNNER_TEMP/pw/k.mjs"
+          timeout 400 node "$RUNNER_TEMP/pw/k.mjs"
+      - name: firefox touch
+        if: ${{ !cancelled() }}
+        working-directory: packages/core
+        run: GECKO="$GECKOWEBDRIVER/geckodriver" timeout 300 node dev-repro/firefox.mjs
