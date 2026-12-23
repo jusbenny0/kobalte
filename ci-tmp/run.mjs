@@ -35,9 +35,10 @@ S.push(['REJ then type',{},[...'1234x5','<blur>']],['REJ arrow',{},[...'1234x','
  ['REJ const',{m:'const',v:4},[...'0x','<blur>']],['REJ allowed',{o:{allowedInput:'[0-9]'}},[...'1234.','<blur>']],
  ['REJ parent',{m:'num',v:''},[...'1.','<set>','<blur>','<set1>','<blur>']],['REJ untouched',{v:5,o:{minValue:10}},['<blur>']],
  ['REJ number type',{o:nf,t:'number'},[...'1.5','<blur>']],['REJ number type neg',{o:nf,t:'number'},[...'-3','<Enter>','<blur>']]);
+const [part,parts]=(process.env.PART||'0/1').split('/').map(Number); const mine=S.filter((_,i)=>i%parts===part);
 let n=0; const table={};
 for (const b of (process.env.BR||'chromium,firefox').split(',')) { const br=await ({chromium,firefox,webkit})[b].launch(b=='chromium'&&process.env.CHROME?{executablePath:process.env.CHROME}:{});
- for (const v of VS) if(!fs.existsSync(D+'/'+v+'/index.html')) console.log('NO BUILD',v); else for (const [name,q,steps] of S) { const p=await br.newPage(); p.setDefaultTimeout(3000); const errs=[]; p.on('pageerror',e=>errs.push(e.message.slice(0,100))); let out;
+ for (const v of VS) if(!fs.existsSync(D+'/'+v+'/index.html')) console.log('NO BUILD',v); else for (const [name,q,steps] of mine) { const p=await br.newPage(); p.setDefaultTimeout(3000); const errs=[]; p.on('pageerror',e=>errs.push(e.message.slice(0,100))); let out;
   try { const u=new URLSearchParams(); for(const k in q) u.set(k,k=='o'||k=='v'?JSON.stringify(q[k]):q[k]);
    const i=p.locator('#i');
    await p.goto(`http://localhost:41973/${v}/?${u}`); await i.evaluate(e=>{e.focus();e.setSelectionRange(e.value.length,e.value.length)});
@@ -50,7 +51,7 @@ for (const b of (process.env.BR||'chromium,firefox').split(',')) { const br=awai
    const f=await p.evaluate(()=>({h:document.querySelector('#h').value,now:document.querySelector('#i').getAttribute('aria-valuenow'),raws:raws.join('|'),log:log.join('|'),ch:window.changes??0}));
    out=`${seq.join(' > ')}  [form=${f.h} now=${f.now} change=${f.ch}] onChange ${f.log} raw ${f.raws}`;
   } catch(e){out='ERR '+e.message.slice(0,150)} if(errs.length)out+=' PAGEERR '+errs[0];
-  ((table[name]??={})[out]??=[]).push(b[0]+':'+v); await p.close(); }
+  ((table[name]??={})[out]??=[]).push(b[0]+':'+v); console.log('@@',name,'@@',b[0]+':'+v,'@@',out); await Promise.race([p.close(),new Promise(r=>setTimeout(r,2000))]); }
  await Promise.race([br.close(),new Promise(r=>setTimeout(r,5000))]); }
 for (const n in table) { console.log('## '+n); for (const o in table[n]) console.log('  '+table[n][o].join(',')+'  '+o); }
 process.exit(0);

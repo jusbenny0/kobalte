@@ -10,7 +10,7 @@ const o: any = JSON.parse(q.get("o") ?? "{}");
 if (o.allowedInput) o.allowedInput = new RegExp(o.allowedInput);
 const App = () => {
 	const [v, setV] = createSignal<any>(q.has("v") ? JSON.parse(q.get("v")!) : "");
-	const [r, setR] = createSignal<any>(q.has("v") ? JSON.parse(q.get("v")!) : Number.NaN);
+	const [r, setR] = createSignal<any>(q.has("v") ? JSON.parse(q.get("v")!) : Number.NaN, { equals: Object.is } as any);
 	(window as any).setV = (x: any) => setV(x);
 	const num = (x: any) => typeof x === "number" ? x : x === "" ? Number.NaN : Number(String(x).replace(/,/g, ""));
 	const p = () => mode === "un" ? { defaultValue: q.has("v") ? JSON.parse(q.get("v")!) : undefined }
