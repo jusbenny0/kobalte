@@ -24,7 +24,7 @@ for (const [name, bt] of [["chromium", chromium], ["firefox", firefox]]) {
 		for (const [t, id, x] of steps) {
 			if (t === "d") { pts[id] = x; await s.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: list() }); }
 			if (t === "m") { pts[id] = x; await s.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: list() }); }
-			if (t === "u") { delete pts[id]; await s.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: list() }); }
+			if (t === "u") { delete pts[id]; await s.send("Input.dispatchTouchEvent", { type: Object.keys(pts).length ? "touchMove" : "touchEnd", touchPoints: list() }); }
 			if (t === "x") { for (const k in pts) delete pts[k]; await s.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }); }
 			await p.waitForTimeout(30);
 		}
