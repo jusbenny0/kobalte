@@ -1,0 +1,55 @@
+name: ci-rating-kontrola
+on:
+  push:
+    branches: [ci/rating-kontrola]
+permissions:
+  contents: read
+env: { FIX: 915764dfb9e865819cf8339dec9bbd6e65b4aa65, BASE: 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb }
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: 'bash {0}' } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: git checkout -q $FIX && pnpm install --frozen-lockfile && pnpm --filter @kobalte/tests --filter @kobalte/utils run build > /dev/null
+      - name: new test on base source
+        run: |
+          git checkout -q $BASE -- packages/core/src/rating/rating-item.tsx
+          cd packages/core; pnpm exec vitest run src/rating > /tmp/o 2>&1; grep -aE "✓|✗|×|Tests |Test Files|AssertionError" /tmp/o; git reset -q --hard $FIX
+          pnpm exec vitest run src/rating 2>&1 | grep -aE "Tests |FAIL"
+      - name: full suites
+        run: |
+          git status --short; cd packages/core
+          for s in test test:ssr test:hydrate typecheck; do pnpm run $s > /tmp/o 2>&1; echo "== $s rc=$?"; grep -aE "Tests |Test Files|FAIL|error TS" /tmp/o | sort | uniq -c | head -20; done
+          cd ../..; pnpm exec biome ci packages .changeset 2>&1 | tail -5
+      - name: merge with open PRs
+        run: |
+          git reset -q --hard $FIX; git config user.email a@b.c; git config user.name x
+          git fetch -q https://github.com/kobaltedev/kobalte pull/930/head:p930 pull/931/head:p931 main:upmain
+          for p in p930 p931; do for x in upmain $FIX; do echo "== $p with $x"; git merge-tree --write-tree --name-only $p $x > /tmp/m; echo rc=$?; sed -n '2,/^$/p' /tmp/m; done
+            tr=$(head -1 /tmp/m); echo "-- rating-item: PR vs merged with fix"; git diff $p:packages/core/src/rating/rating-item.tsx $tr:packages/core/src/rating/rating-item.tsx; done
+          echo "-- 931 rating changes vs its base"; git diff $(git merge-base p931 upmain) p931 -- packages/core/src/rating
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          set -e
+          for v in main fix; do
+            if [ $v = main ]; then git checkout -q $BASE -- packages/core/src; else git checkout -q $FIX -- packages/core/src; fi
+            OUT=$PWD/ci-k/out-$v pnpm exec vite build --config ci-k/app/vite.config.mjs 2>&1 | tail -2
+          done
+      - run: |
+          cd ci-k && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps chromium firefox > /dev/null 2>&1
+          node run.mjs
