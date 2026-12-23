@@ -41,13 +41,13 @@ for (const b of (process.env.BR||'chromium,firefox').split(',')) { const br=awai
  for (const v of VS) if(!fs.existsSync(D+'/'+v+'/index.html')) console.log('NO BUILD',v); else for (const [name,q,steps] of mine) { const p=await br.newPage(); p.setDefaultTimeout(3000); const errs=[]; p.on('pageerror',e=>errs.push(e.message.slice(0,100))); let out;
   try { const u=new URLSearchParams(); for(const k in q) u.set(k,k=='o'||k=='v'?JSON.stringify(q[k]):q[k]);
    const i=p.locator('#i');
-   await p.goto(`http://localhost:41973/${v}/?${u}`); await i.evaluate(e=>{e.focus();e.setSelectionRange(e.value.length,e.value.length)});
+   await p.goto(`http://localhost:41973/${v}/?${u}`); await i.evaluate(e=>{e.focus();if(e.type!='number')e.setSelectionRange(e.value.length,e.value.length)});
    const seq=[];
    for (const s of steps) {
     if(s=='<blur>')await p.evaluate(()=>document.querySelector('#other').focus()); else if(s=='<wheel>'){await i.hover();await p.mouse.wheel(0,-10);await p.waitForTimeout(80)}
     else if(s=='<up>')await p.click('#up'); else if(s=='<reset>')await p.click('#reset'); else if(s=='<clear>')await p.evaluate(()=>setV('')); else if(s=='<set>')await p.evaluate(()=>setV('7000')); else if(s=='<set1>')await p.evaluate(()=>setV(1)); else if(s=='<jsblur>')await p.evaluate(()=>document.activeElement.blur());
     else if(s=='<paste>')await i.evaluate(e=>document.execCommand('insertText',false,'-1,234.50')); else if(s[0]=='<')await p.keyboard.press(s.slice(1,-1)); else await p.keyboard.press(s);
-    await p.waitForTimeout(8); seq.push(await i.evaluate(e=>e.value+(document.activeElement===e&&e.selectionStart!==e.value.length?'@'+e.selectionStart:''))); }
+    await p.waitForTimeout(8); seq.push(await i.evaluate(e=>e.value+(document.activeElement===e&&e.type!='number'&&e.selectionStart!==e.value.length?'@'+e.selectionStart:''))); }
    const f=await p.evaluate(()=>({h:document.querySelector('#h').value,now:document.querySelector('#i').getAttribute('aria-valuenow'),raws:raws.join('|'),log:log.join('|'),ch:window.changes??0}));
    out=`${seq.join(' > ')}  [form=${f.h} now=${f.now} change=${f.ch}] onChange ${f.log} raw ${f.raws}`;
   } catch(e){out='ERR '+e.message.slice(0,150)} if(errs.length)out+=' PAGEERR '+errs[0];
