@@ -29,23 +29,6 @@ jobs:
           git fetch -q https://github.com/kobaltedev/kobalte main
           git checkout -q 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb -- packages/core/src/number-field/number-field-root.tsx || { git fetch -q --depth 1 https://github.com/kobaltedev/kobalte 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb && git checkout -q FETCH_HEAD -- packages/core/src/number-field/number-field-root.tsx; }
           cd packages/core && npx vitest run src/number-field 2>&1 | grep -E '✓|×|Tests' || true
-  merged:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { pr: [930, 931] } }
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
-        with: { node-version: "24" }
-      - run: |
-          git config user.name ci && git config user.email ci@localhost
-          git fetch -q https://github.com/kobaltedev/kobalte pull/${{ matrix.pr }}/head
-          git merge --no-edit FETCH_HEAD
-          pnpm install --no-frozen-lockfile
-          pnpm --filter @kobalte/tests --filter @kobalte/utils run build
-          cd packages/core && npx vitest run src/number-field
   browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -71,6 +54,10 @@ jobs:
           build pr741 57e286e43bbdf143236e5101f6be67006388c402 || true
           build before741 57e286e43bbdf143236e5101f6be67006388c402^ || true
           ls $RUNNER_TEMP/outs
-      - run: |
-          cd ci-tmp && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps chromium firefox > /dev/null
-          OUTS=$RUNNER_TEMP/outs VS=main,fix,pr741,before741 node run.mjs
+      - run: cd ci-tmp && npm init -y > /dev/null && npm i playwright@1.61.1 && npx playwright install --with-deps chromium firefox 2>&1 | tail -5
+        timeout-minutes: 8
+      - run: cd ci-tmp && OUTS=$RUNNER_TEMP/outs BR=chromium VS=main,fix,pr741,before741 timeout 800 node run.mjs
+        timeout-minutes: 15
+      - run: cd ci-tmp && OUTS=$RUNNER_TEMP/outs BR=firefox VS=main,fix,pr741,before741 timeout 800 node run.mjs
+        if: always()
+        timeout-minutes: 15

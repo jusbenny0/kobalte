@@ -29,7 +29,7 @@ S.push(
  ['number string plain',{o:nf,m:'str',v:'1'},[...'.0','5','<blur>']]);
 let n=0; const table={};
 for (const b of (process.env.BR||'chromium,firefox').split(',')) { const br=await ({chromium,firefox,webkit})[b].launch(b=='chromium'&&process.env.CHROME?{executablePath:process.env.CHROME}:{});
- for (const v of VS) for (const [name,q,steps] of S) { const p=await br.newPage(); p.setDefaultTimeout(5000); const errs=[]; p.on('pageerror',e=>errs.push(e.message.slice(0,100))); let out;
+ for (const v of VS) if(!fs.existsSync(D+'/'+v+'/index.html')) console.log('NO BUILD',v); else for (const [name,q,steps] of S) { const p=await br.newPage(); p.setDefaultTimeout(3000); const errs=[]; p.on('pageerror',e=>errs.push(e.message.slice(0,100))); let out;
   try { const u=new URLSearchParams(); for(const k in q) u.set(k,k=='o'||k=='v'?JSON.stringify(q[k]):q[k]);
    const i=p.locator('#i');
    await p.goto(`http://localhost:41973/${v}/?${u}`); await i.evaluate(e=>{e.focus();e.setSelectionRange(e.value.length,e.value.length)});
@@ -43,5 +43,6 @@ for (const b of (process.env.BR||'chromium,firefox').split(',')) { const br=awai
    out=`${seq.join(' > ')}  [form=${f.h} now=${f.now} change=${f.ch}] onChange ${f.log}`;
   } catch(e){out='ERR '+e.message.slice(0,150)} if(errs.length)out+=' PAGEERR '+errs[0];
   ((table[name]??={})[out]??=[]).push(b[0]+':'+v); await p.close(); }
- await br.close(); }
+ await Promise.race([br.close(),new Promise(r=>setTimeout(r,5000))]); }
 for (const n in table) { console.log('## '+n); for (const o in table[n]) console.log('  '+table[n][o].join(',')+'  '+o); }
+process.exit(0);
