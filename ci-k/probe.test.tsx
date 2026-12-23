@@ -1,12 +1,32 @@
-import { installPointerEvent, stubPointerCapture } from "@kobalte/tests";
+import { installPointerEvent } from "@kobalte/tests";
 import { fireEvent, render } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { describe, expect, it, vi } from "vitest";
+import { vi } from "vitest";
 import * as A from "../color-area/index.tsx";
 import * as P from "../color-picker/index.tsx";
 import * as W from "../color-wheel/index.tsx";
 import * as S from "../slider/index.tsx";
-import { parseColor } from "../colors/index.tsx";
+import { parseColor } from "@solid-primitives/utils/colors";
+function stubPointerCapture() {
+	const captured = new Set<number>();
+	const proto = HTMLElement.prototype as any;
+	const original = {
+		set: proto.setPointerCapture,
+		has: proto.hasPointerCapture,
+		release: proto.releasePointerCapture,
+	};
+	beforeEach(() => {
+		captured.clear();
+		proto.setPointerCapture = (id: number) => captured.add(id);
+		proto.hasPointerCapture = (id: number) => captured.has(id);
+		proto.releasePointerCapture = (id: number) => captured.delete(id);
+	});
+	afterEach(() => {
+		proto.setPointerCapture = original.set;
+		proto.hasPointerCapture = original.has;
+		proto.releasePointerCapture = original.release;
+	});
+}
 const Area = (p: any) => <A.Root data-testid="r" {...p}><A.Background data-testid="bg"><A.Thumb data-testid="t"><A.HiddenInputX data-testid="x" /><A.HiddenInputY data-testid="y" /></A.Thumb></A.Background></A.Root>;
 const Wheel = (p: any) => <W.Root data-testid="r" {...p}><W.Track data-testid="bg"><W.Thumb data-testid="t"><W.Input data-testid="x" /></W.Thumb></W.Track></W.Root>;
 const Slid = (p: any) => <S.Root data-testid="r" {...p} defaultValue={[40]}><S.Track data-testid="bg"><S.Thumb data-testid="t"><S.Input data-testid="x" /></S.Thumb></S.Track></S.Root>;
