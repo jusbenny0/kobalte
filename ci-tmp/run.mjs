@@ -22,6 +22,9 @@ const S=[
  ['same: escape after hover, enter, click','menubar',['click A','hover B','key Escape','focus B','key Enter','click B'],'A,B,-,-,B,-'],
  ['same: arrow to B, click B','menubar',['hover B','focus A','key Enter','key ArrowRight','click B'],'-,-,A,B,-'],
  ['same: touch','menubar',['tap A','tap B','tap B','tap A','tap A1','tap B'],'A,B,-,A,-,B',1],
+ ['same: mouse hover, then tap','menubar',['click A','hover B','tap B','tap B'],null,1],
+ ['same: right button','menubar',['click A','hover B','right B'],null],
+ ['right button, then click','menubar',['click A','hover B','right B','click B','click B'],'A,B,B,B,-'],
  ['same: disabled','disabled',['click A','hover B','click B'],null],
  ['same: pinned value','pinned',['click A','hover B','click B','click A'],null],
  ['same: point 3 object open','objectprops',['click A','click A1','wait','click A'],'A,-,-,A'],
@@ -43,14 +46,14 @@ for (const [n,t] of [['chromium',chromium],['firefox',firefox]]) {
     for(const s of steps){ const [a,x]=s.split(' ');
      if(a=='click'){ const bb=await p.locator('#'+x).boundingBox(); await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2,{steps:3}); await p.waitForTimeout(30); await p.mouse.down(); await p.waitForTimeout(30); await p.mouse.up(); }
      else if(a=='hover'){ const bb=await p.locator('#'+x).boundingBox(); await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2,{steps:3}); }
-     else if(a=='tap') await p.tap('#'+x); else if(a=='key') await p.keyboard.press(x); else if(a=='focus') await p.focus('#'+x);
+     else if(a=='right') await p.click('#'+x,{button:'right'}); else if(a=='tap') await p.tap('#'+x); else if(a=='key') await p.keyboard.press(x); else if(a=='focus') await p.focus('#'+x);
      await p.waitForTimeout(a=='wait'?500:150);
      out.push(await p.evaluate(()=>({o:[...document.querySelectorAll('[aria-haspopup][aria-expanded=true]')].map(e=>e.id).join('+')||'-',f:document.activeElement?.id||document.activeElement?.getAttribute('role')||document.activeElement?.tagName,h:location.hash,m:document.querySelectorAll('[role=menu]').length,c:window.calls.splice(0).join(' ')}))); }
     if(name.startsWith('point2')) console.log(n,v,'events on B:',(await p.evaluate(()=>window.ev)).slice(0,8).join(' '));
    }catch(e){out.push('ERR '+e.message.slice(0,200))}
    res[v]={out,errs}; await c.close(); }
   const open=v=>res[v].out.map(x=>x.o??x).join(','); const same=JSON.stringify(res.main)==JSON.stringify(res.fix);
-  const ok=(!exp||open('fix')==exp)&&(!name.startsWith('same')||same)&&!res.fix.errs.length&&!open('fix').includes('ERR'); if(!ok) bad++;
+  const ok=(!exp||open('fix')==exp)&&(!name.startsWith('same')||same)&&!(k=='menubar'&&!touch&&res.fix.out.some((x,i)=>steps[i].startsWith('click')&&x.o!='-'&&!/\d$/.test(x.f)))&&!res.fix.errs.length&&!open('fix').includes('ERR'); if(!ok) bad++;
   const f=v=>res[v].out.map((x,i)=>steps[i]+' -> '+(x.o??x)+' f='+x.f+(x.h??'')+' m='+x.m+(x.c?' ['+x.c+']':'')).join(' | ')+' '+res[v].errs.join(';');
   console.log(ok?'OK  ':'BAD ',n,name,'\n     fix ',f('fix'),same?'(main identical)':'\n     main '+f('main'));
  }
