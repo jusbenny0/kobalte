@@ -1,8 +1,9 @@
-import { render } from "@solidjs/testing-library";
+import { fireEvent, render } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { flush, Repeat } from "solid-js";
 import { vi } from "vitest";
 
+import { I18nProvider } from "../i18n/index.tsx";
 import * as Rating from ".";
 
 function Stars(props: Rating.RatingRootProps) {
@@ -176,5 +177,74 @@ describe("Rating", () => {
 		getAllByRole("radio")[2].focus();
 		await userEvent.keyboard(" ");
 		expect(getByTestId("input")).toHaveValue("2.5");
+	});
+
+	describe.each([
+		["LTR", "en-US", "{ArrowRight}", 10],
+		["RTL", "ar-EG", "{ArrowLeft}", 90],
+	])("in %s", (_dir, locale, nextKey, firstHalfX) => {
+		const setup = (props: Rating.RatingRootProps = {}) => {
+			const { getAllByRole, getByTestId } = render(() => (
+				<I18nProvider locale={locale}>
+					<Stars {...props} />
+				</I18nProvider>
+			));
+			return { items: getAllByRole("radio"), input: getByTestId("input") };
+		};
+		const highlighted = (items: HTMLElement[]) =>
+			items.map((item) => item.hasAttribute("data-highlighted"));
+
+		it.each([false, true])(
+			"checks the item clicked without a pointer move (allowHalf: %s)",
+			(allowHalf) => {
+				const { items, input } = setup({ allowHalf });
+
+				items[1].click();
+				flush();
+				expect(input).toHaveValue("2");
+				expect(items[1]).toHaveAttribute("aria-checked", "true");
+				expect(document.activeElement).toBe(items[1]);
+				expect(highlighted(items)).toEqual([true, true, false, false, false]);
+			},
+		);
+
+		it("sets the same value when the pointer moves before the click", () => {
+			const { items, input } = setup();
+
+			fireEvent.pointerMove(items[1]);
+			flush();
+			expect(highlighted(items)).toEqual([true, true, false, false, false]);
+
+			items[1].click();
+			flush();
+			expect(input).toHaveValue("2");
+			expect(items[1]).toHaveAttribute("aria-checked", "true");
+			expect(document.activeElement).toBe(items[1]);
+		});
+
+		it("sets a half value from the first half of an item", () => {
+			const { items, input } = setup({ allowHalf: true });
+			vi.spyOn(items[1], "getBoundingClientRect").mockReturnValue(
+				new DOMRect(0, 0, 100, 100),
+			);
+
+			fireEvent.pointerMove(items[1], { clientX: firstHalfX });
+			flush();
+			items[1].click();
+			flush();
+			expect(input).toHaveValue("1.5");
+			expect(items[1]).toHaveAttribute("aria-checked", "true");
+		});
+
+		it("focuses the checked item on arrow keys", async () => {
+			const { items, input } = setup({ defaultValue: 2 });
+
+			await userEvent.tab();
+			expect(document.activeElement).toBe(items[1]);
+			await userEvent.keyboard(nextKey);
+			expect(input).toHaveValue("3");
+			expect(items[2]).toHaveAttribute("aria-checked", "true");
+			expect(document.activeElement).toBe(items[2]);
+		});
 	});
 });
