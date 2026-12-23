@@ -344,8 +344,8 @@ export function PopperRoot(props: PopperRootProps) {
 		// Sync the new updated placement of floating-ui with our current placement and notify parent.
 		setCurrentPlacement(pos.placement);
 
-		// A new positioner element means the popper was opened again, so its first
-		// placement is always reported.
+		// A new positioner element means the popper was mounted again, so its first
+		// placement is always reported. With `forceMount` the element stays the same.
 		if (floatingEl !== lastPlacementEl || pos.placement !== lastPlacement) {
 			lastPlacementEl = floatingEl;
 			lastPlacement = pos.placement;
