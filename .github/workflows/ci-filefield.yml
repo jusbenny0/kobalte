@@ -1,0 +1,45 @@
+name: ci-filefield
+on:
+  push:
+    branches: [ci/filefield-sync]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm -F @kobalte/core run test:ssr
+        if: always()
+      - run: pnpm -F @kobalte/core run test:hydrate
+        if: always()
+      - run: pnpm -F @kobalte/core run typecheck
+        if: always()
+      - run: pnpm exec biome ci packages .changeset && pnpm exec prettier --check packages/core/src/file-field .changeset
+        if: always()
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          set -e
+          git fetch -q https://github.com/kobaltedev/kobalte main
+          for v in main fix; do
+            if [ $v = main ]; then git checkout -q 86c9c585 -- packages/core/src; else git checkout -q HEAD -- packages/core/src; fi
+            KSRC=$PWD/packages/core/src OUT=$PWD/ci-tmp/out-$v pnpm exec vite build --config ci-tmp/app/vite.config.mjs
+          done
+      - run: |
+          cd ci-tmp && npm init -y && npm i playwright@1.61.1 && npx playwright install --with-deps chromium firefox webkit
+          node run.mjs
