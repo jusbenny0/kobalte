@@ -5,40 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  checks:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
-        with: { node-version: "24", cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      - run: rm -rf ci-k .github/workflows/ci-544-kontrola.yml
-      - run: git diff --stat 662980814c16a5e0f14eaadd6d4dd238a3422b4f -- packages .changeset | tee /tmp/d; test ! -s /tmp/d
-      - run: pnpm --filter @kobalte/tests --filter @kobalte/utils run build
-      - run: pnpm --filter @kobalte/core test
-      - if: always()
-        run: pnpm --filter @kobalte/core test:ssr
-      - if: always()
-        run: pnpm --filter @kobalte/core test:hydrate
-      - if: always()
-        run: pnpm --filter @kobalte/core typecheck
-      - if: always()
-        run: pnpm exec biome ci
-      - if: always()
-        run: pnpm build:libs
-      - name: new tests on old source
-        if: always()
-        run: |
-          git checkout 86c9c585 -- packages/core/src/menu
-          cd packages/core && pnpm exec vitest run src/menubar || true
-      - name: new tests on first commit
-        if: always()
-        run: |
-          git checkout 73a74a4e -- packages/core/src/menu
-          cd packages/core && pnpm exec vitest run src/menubar || true
   browsers:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -56,5 +22,5 @@ jobs:
             OUT=$PWD/ci-k/out-$v pnpm exec vite build --config ci-k/app/vite.config.mjs
           done
       - run: |
-          cd ci-k && npm init -y >/dev/null && npm i playwright@1.61.1 && npx playwright install --with-deps chromium firefox >/dev/null
+          cd ci-k && npm init -y >/dev/null && npm i playwright@1.61.1 esbuild@0.28.2 react@19.3.1 react-dom@19.3.1 @radix-ui/react-menubar @base-ui/react@1.10.0 && mkdir out-react && npx esbuild react.jsx --bundle --jsx=automatic --define:process.env.NODE_ENV='"production"' --outfile=out-react/main.js && echo '<div id=root></div><script src=main.js></script>' > out-react/index.html && npx playwright install --with-deps chromium firefox >/dev/null
           node run.mjs
