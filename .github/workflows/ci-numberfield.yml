@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [b2e4b1a, "217cba2^", 217cba2, b2e6ff0]
+        ref: ["217cba2^"]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -22,7 +22,7 @@ jobs:
           cp ci-tmp/hist.txt $RUNNER_TEMP/
           git checkout -q ${{ matrix.ref }}
           pnpm install --frozen-lockfile > install.log 2>&1 || { tail -5 install.log; exit 1; }
-          pnpm -F @kobalte/tests build || true
+          pnpm -F @kobalte/utils build || true
           cat $RUNNER_TEMP/hist.txt >> packages/core/src/number-field/number-field.test.tsx
           cd packages/core
           node -p "'solid ' + require('./node_modules/solid-js/package.json').version"
