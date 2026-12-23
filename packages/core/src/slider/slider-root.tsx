@@ -236,7 +236,8 @@ export function SliderRoot<T extends ValidComponent = "div">(
 
 	const [trackRef, setTrackRef] = createSignal<HTMLElement>();
 
-	let currentPosition: number | null = null;
+	// Indexed by thumb, several of them can be dragged at once.
+	const currentPositions: (number | undefined)[] = [];
 	let trackRect: DOMRect | undefined;
 	const onSlideStart = (index: number, value: number) => {
 		if (isReadOnly()) return;
@@ -245,28 +246,17 @@ export function SliderRoot<T extends ValidComponent = "div">(
 		state.setFocusedThumb(index);
 		state.setThumbDragging(index, true);
 		state.setThumbValue(index, value);
-		currentPosition = null;
+		currentPositions[index] = undefined;
 	};
 
-	const onSlideMove = ({
-		deltaX,
-		deltaY,
-	}: {
-		deltaX: number;
-		deltaY: number;
-	}) => {
-		const active = state.focusedThumb();
-
-		if (isReadOnly() || active === undefined) {
-			return;
-		}
+	const onSlideMove = (
+		index: number,
+		{ deltaX, deltaY }: { deltaX: number; deltaY: number },
+	) => {
+		if (isReadOnly()) return;
 
 		const rect = trackRect ?? (trackRect = trackRef()!.getBoundingClientRect());
 		const size = isVertical() ? rect.height : rect.width;
-
-		if (currentPosition === null) {
-			currentPosition = state.getThumbPercent(state.focusedThumb()!) * size;
-		}
 
 		let delta = isVertical() ? deltaY : deltaX;
 		if (
@@ -276,12 +266,14 @@ export function SliderRoot<T extends ValidComponent = "div">(
 			delta = -delta;
 		}
 
-		currentPosition += delta;
+		const currentPosition =
+			(currentPositions[index] ?? state.getThumbPercent(index) * size) + delta;
+		currentPositions[index] = currentPosition;
 		const percent = clamp(currentPosition / size, 0, 1);
 		const nextValues = getNextSortedValues(
 			state.values(),
 			currentPosition,
-			active,
+			index,
 		);
 
 		if (
@@ -291,18 +283,15 @@ export function SliderRoot<T extends ValidComponent = "div">(
 			)
 		) {
 			// `setThumbPercent` reports the change through `onChange`.
-			state.setThumbPercent(state.focusedThumb()!, percent);
+			state.setThumbPercent(index, percent);
 		}
 	};
 
-	const onSlideEnd = () => {
+	const onSlideEnd = (index: number) => {
 		trackRect = undefined;
-		const activeThumb = state.focusedThumb();
-
-		if (activeThumb !== undefined) {
-			state.setThumbDragging(activeThumb, false);
-			(thumbs()[activeThumb].ref() as HTMLElement).focus();
-		}
+		state.setThumbDragging(index, false);
+		// The thumb may have been removed during the drag.
+		(thumbs()[index]?.ref() as HTMLElement | undefined)?.focus();
 	};
 
 	const onHomeKeyDown = (event: KeyboardEvent) => {
