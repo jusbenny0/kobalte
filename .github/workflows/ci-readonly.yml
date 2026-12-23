@@ -8,7 +8,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env: { FIX: 657187f1f1bbf33896e590b3929008cd7c8e8313, BASE: 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb }
+    env: { FIX: ef104b9a2f72182d05a915b7b90859a777fe1765, BASE: 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }

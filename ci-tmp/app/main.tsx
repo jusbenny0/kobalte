@@ -1,4 +1,4 @@
-import { parseColor } from "@solid-primitives/utils/colors";
+import { parseColor } from "@k/colors/index.tsx";
 import { render } from "@solidjs/web";
 import * as A from "@k/color-area/index.tsx";
 import * as W from "@k/color-wheel/index.tsx";
