@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [aee9082, f1cdf46, f21942e, 57e286e, 86c9c58, 263b3cf]
+        ref: [b2e4b1a, "217cba2^", 217cba2, b2e6ff0]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
