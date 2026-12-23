@@ -1,0 +1,24 @@
+name: ci-probe
+on:
+  push:
+    branches: [ci/kobalte-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env: { BASE: 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: git fetch -q https://github.com/kobaltedev/kobalte main && git checkout -q $BASE && git checkout -q $GITHUB_SHA -- ci-tmp
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24" }
+      - run: pnpm install --frozen-lockfile > /dev/null
+      - run: |
+          mkdir -p $RUNNER_TEMP/outs $RUNNER_TEMP/pw; VITE=$(ls -d node_modules/vite/bin/vite.js packages/core/node_modules/vite/bin/vite.js 2>/dev/null | head -1)
+          SRC=$PWD OUT=$RUNNER_TEMP/outs/main node $VITE build --config ci-tmp/app/vite.config.mjs 2>&1 | tail -5
+          cp ci-tmp/run.mjs $RUNNER_TEMP/pw && cd $RUNNER_TEMP/pw && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps chromium > /dev/null 2>&1
+          OUTS=$RUNNER_TEMP/outs node run.mjs
