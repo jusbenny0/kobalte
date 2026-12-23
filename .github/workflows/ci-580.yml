@@ -1,0 +1,57 @@
+name: ci-580
+on:
+  push:
+    branches: [ci/580]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: true
+      NODE_OPTIONS: "--max_old_space_size=4096"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install
+      - name: full test suite
+        run: pnpm test
+      - name: build, docs included
+        if: ${{ !cancelled() }}
+        run: pnpm build
+      - name: built docs pages
+        if: ${{ !cancelled() }}
+        working-directory: apps/docs
+        run: |
+          for c in select combobox search; do
+            f=$(find . -path ./node_modules -prune -o -path "*core/components/$c*" -name '*.html' -print | head -1)
+            echo "$c: $f"; test -n "$f"
+            echo "autoComplete: $(grep -o 'autoComplete' "$f" | wc -l)"
+            grep -oE '.{0,60}HiddenSelect</code> accepts.{0,330}' "$f" | head -1 || true
+          done
+      - name: documented example in chrome and firefox
+        if: ${{ !cancelled() }}
+        working-directory: packages/core
+        run: |
+          node dev-repro/gen.mjs; cat dev/ex580-select.tsx
+          (npx vite serve dev-repro -c dev-repro/580.vite.config.ts > vite.log 2>&1 &)
+          for i in $(seq 60); do curl -sf localhost:5580/580.html >/dev/null && break; sleep 1; done
+          r=0
+          timeout 200 node dev-repro/wd.mjs chrome "$CHROMEWEBDRIVER/chromedriver" || r=1
+          timeout 200 node dev-repro/wd.mjs firefox "$GECKOWEBDRIVER/geckodriver" || r=1
+          tail -20 vite.log; exit $r
+      - name: typecheck with the documented example
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @kobalte/core run typecheck
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf packages/core/dev-repro .github/workflows/ci-580.yml
+      - uses: biomejs/setup-biome@v2
+      - run: biome ci .
+      - if: ${{ !cancelled() }}
+        run: npx --yes prettier@4.0.0-alpha.10 . --check
