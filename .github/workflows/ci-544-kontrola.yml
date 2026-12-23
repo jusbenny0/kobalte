@@ -22,5 +22,5 @@ jobs:
             OUT=$PWD/ci-k/out-$v pnpm exec vite build --config ci-k/app/vite.config.mjs
           done
       - run: |
-          cd ci-k && npm init -y >/dev/null && npm i playwright@1.61.1 esbuild@0.28.2 react@19.3.1 react-dom@19.3.1 @radix-ui/react-menubar @base-ui/react@1.10.0 && mkdir out-react && npx esbuild react.jsx --bundle --jsx=automatic --define:process.env.NODE_ENV='"production"' --outfile=out-react/main.js && echo '<div id=root></div><script src=main.js></script>' > out-react/index.html && npx playwright install --with-deps chromium firefox >/dev/null
+          cd ci-k && npm init -y >/dev/null && npm i playwright@1.61.1 esbuild@0.28.2 react@19.3.1 react-dom@19.3.1 @radix-ui/react-menubar @base-ui/react@1.10.0 && mkdir out-react && echo '{"compilerOptions":{"jsx":"react-jsx","jsxImportSource":"react"}}' > tsconfig.json && npx esbuild react.jsx --jsx-import-source=react --bundle --jsx=automatic --define:process.env.NODE_ENV='"production"' --outfile=out-react/main.js && echo '<div id=root></div><script src=main.js></script>' > out-react/index.html && npx playwright install --with-deps chromium firefox >/dev/null
           node run.mjs
