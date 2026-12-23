@@ -1,0 +1,19 @@
+name: k580
+on: { push: { branches: [ci/580-kontrola] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24" }
+      - run: pnpm install
+      - run: pnpm --filter @kobalte/tests --filter @kobalte/utils run build
+      - name: types
+        run: cd packages/core && npx tsc --noEmit | tee t.txt | grep -c . ; grep k580 t.txt || true
+      - name: runtime
+        if: always()
+        run: cd packages/core && npx vitest run src/select/k580.test.tsx
