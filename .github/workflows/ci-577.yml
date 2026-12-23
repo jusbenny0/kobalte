@@ -24,7 +24,7 @@ jobs:
         working-directory: packages/core
         run: |
           run() {
-            node node_modules/vite/bin/vite.js serve dev-repro -c dev-repro/vite.config.ts > vite.log 2>&1 & V=$!
+            node ../../node_modules/vite/bin/vite.js serve dev-repro -c dev-repro/vite.config.ts > vite.log 2>&1 & V=$!
             for i in $(seq 60); do curl -sf localhost:5284/index.html >/dev/null && break; sleep 1; done
             for b in chromium firefox; do timeout 300 node dev-repro/run.mjs $b > $1-$b.txt || { cat $1-$b.txt vite.log; exit 1; }; done
             echo "$1: Escape guard served: $(curl -s "localhost:5284/@fs$PWD/src/accordion/accordion-root.tsx" | grep -c 'e.key !== "Escape"')"
