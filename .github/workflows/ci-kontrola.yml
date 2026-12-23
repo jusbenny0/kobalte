@@ -1,0 +1,35 @@
+name: ci-kontrola-filefield
+on:
+  push:
+    branches: [ci/kontrola-filefield]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @kobalte/tests --filter @kobalte/utils run build
+      - name: new tests with the fix, then on the base source
+        run: |
+          cd packages/core
+          npx vitest run src/file-field 2>&1 | tail -15
+          git fetch -q https://github.com/kobaltedev/kobalte main
+          git show 86c9c585:packages/core/src/file-field/file-field-root.tsx > src/file-field/file-field-root.tsx
+          npx vitest run src/file-field 2>&1 | grep -E '×|FAIL|AssertionError|Tests|^\s+[-+] ' || true
+          git checkout -q HEAD -- .
+      - run: |
+          set -e
+          for v in main fix; do
+            if [ $v = main ]; then git checkout -q 86c9c585 -- packages/core/src; else git checkout -q HEAD -- packages/core/src; fi
+            KSRC=$PWD/packages/core/src OUT=$PWD/ci-tmp/out-$v pnpm exec vite build --config ci-tmp/app/vite.config.mjs
+          done
+      - run: |
+          cd ci-tmp && npm init -y && npm i playwright@1.61.1 && npx playwright install --with-deps chromium firefox webkit
+          node run.mjs
