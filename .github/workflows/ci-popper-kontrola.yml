@@ -8,6 +8,7 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults: { run: { shell: 'bash {0}' } }
     env: { FIX: a244cf9c73853f68b57746e1bc7723b24a783639, BASE: 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb }
     steps:
       - uses: actions/checkout@v4
@@ -19,11 +20,11 @@ jobs:
       - name: new test on base sources
         run: |
           git checkout -q $BASE -- packages/core/src
-          cd packages/core && pnpm exec vitest run src/popper/popper-placement-change.test.tsx > /tmp/o 2>&1; grep -aE "✓|✗|×|Tests |Test Files|AssertionError" /tmp/o; git checkout -q $FIX -- . ; true
+          cd packages/core && pnpm exec vitest run src/popper/popper-placement-change.test.tsx > /tmp/o 2>&1; grep -aE "✓|✗|×|Tests |Test Files|AssertionError" /tmp/o; git reset -q --hard $FIX
       - name: new test without onPositionUpdate
         run: |
           sed -i '/onPositionUpdate={/d' packages/core/src/hover-card/hover-card-root.tsx packages/core/src/tooltip/tooltip-root.tsx
-          cd packages/core && pnpm exec vitest run src/popper/popper-placement-change.test.tsx > /tmp/o 2>&1; grep -aE "✓|✗|×|Tests |Test Files|AssertionError" /tmp/o; git checkout -q $FIX -- . ; true
+          cd packages/core && pnpm exec vitest run src/popper/popper-placement-change.test.tsx > /tmp/o 2>&1; grep -aE "✓|✗|×|Tests |Test Files|AssertionError" /tmp/o; git reset -q --hard $FIX
       - name: full suites
         if: always()
         run: |
@@ -39,27 +40,6 @@ jobs:
       - name: merged with 962 and 963
         if: always()
         run: |
-          git checkout -q -- . ; git config user.email a@b.c; git config user.name x; git fetch -q https://github.com/kobaltedev/kobalte pull/962/head:p962 pull/963/head:p963
+          git reset -q --hard $FIX; git config user.email a@b.c; git config user.name x; git fetch -q https://github.com/kobaltedev/kobalte pull/962/head:p962 pull/963/head:p963
           git merge -q --no-edit p962 && git merge -q --no-edit p963 && pnpm install --frozen-lockfile > /dev/null && cd packages/core
           for s in test typecheck; do pnpm run $s > /tmp/o 2>&1; echo "== $s rc=$?"; grep -aE "Tests |Test Files|FAIL|error TS" /tmp/o | head; done
-  browsers:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
-        with: { node-version: "24", cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      - run: |
-          set -e
-          for v in main fix control; do
-            if [ $v = main ]; then git checkout -q 86c9c585 -- packages/core/src; else git checkout -q HEAD -- packages/core/src; fi
-            if [ $v = control ]; then sed -i '/onPositionUpdate={/d' packages/core/src/hover-card/hover-card-root.tsx packages/core/src/tooltip/tooltip-root.tsx; fi
-            OUT=$PWD/ci-k/out-$v pnpm exec vite build --config ci-k/app/vite.config.mjs 2>&1 | tail -2
-          done
-          grep -c onPositionUpdate ci-k/out-*/assets/*.js || true
-      - run: |
-          cd ci-k && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps chromium firefox > /dev/null 2>&1
-          node run.mjs
