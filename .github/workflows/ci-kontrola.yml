@@ -1,0 +1,56 @@
+name: ci-kontrola
+on:
+  push:
+    branches: [ci/numberfield-kontrola]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24" }
+      - run: git diff --stat 263b3cf049c5e04e908c4a82ea261b0956d69721 HEAD && git checkout -q 263b3cf049c5e04e908c4a82ea261b0956d69721 && pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm -F @kobalte/core run test:ssr && pnpm -F @kobalte/core run test:hydrate
+        if: always()
+      - run: pnpm typecheck
+        if: always()
+      - run: pnpm -F @kobalte/core run build
+        if: always()
+      - run: pnpm exec biome ci packages .changeset
+        if: always()
+      - run: git log -2 --format=%B | npx commitlint --from 86c9c585 --to HEAD
+        if: always()
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { br: [chromium, firefox, webkit] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24" }
+      - run: |
+          set -e
+          git fetch -q https://github.com/kobaltedev/kobalte main
+          mkdir -p $RUNNER_TEMP/outs
+          build() {
+            git worktree add -q --detach $RUNNER_TEMP/w-$1 $2; cp -r ci-kontrola $RUNNER_TEMP/w-$1/; cd $RUNNER_TEMP/w-$1
+            pnpm install --frozen-lockfile > install.log 2>&1
+            VITE=$(ls -d node_modules/vite/bin/vite.js packages/core/node_modules/vite/bin/vite.js 2>/dev/null | head -1)
+            SRC=$PWD OUT=$RUNNER_TEMP/outs/$1 node $VITE build --config ci-kontrola/app/vite.config.mjs 2>&1 | tail -3
+            cd $GITHUB_WORKSPACE
+          }
+          build main 86c9c585d6a02f8029ed2d1905a3179cd3a5b8eb
+          build fix 263b3cf049c5e04e908c4a82ea261b0956d69721
+      - run: cd ci-kontrola && npm init -y > /dev/null && npm i playwright@1.61.1 > /dev/null && npx playwright install --with-deps ${{ matrix.br }} > /dev/null 2>&1
+        timeout-minutes: 12
+      - run: cd ci-kontrola && OUTS=$RUNNER_TEMP/outs BR=${{ matrix.br }} timeout 1200 node run.mjs
