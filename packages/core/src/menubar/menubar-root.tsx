@@ -165,7 +165,7 @@ export function MenubarRoot<T extends ValidComponent = "div">(
 		menus: () => new Set([...menuRefs().keys()]),
 		menuRefs: () => [...menuRefs().values()].flat(),
 		menuRefMap: () => menuRefs(),
-		registerMenu: (value, refs, triggerRef) => {
+		registerMenu: (value, refs, triggerRef = () => undefined) => {
 			menuTriggers.set(value, triggerRef);
 			setMenuRefs((prev) => {
 				const map = new Map<string, Array<HTMLElement>>();
