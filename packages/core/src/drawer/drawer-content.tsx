@@ -58,6 +58,32 @@ export type DrawerContentProps<
 	T extends ValidComponent | HTMLElement = HTMLElement,
 > = DrawerContentOptions & Partial<DrawerContentCommonProps<ElementOf<T>>>;
 
+function canScrollInDirection(
+	element: Element,
+	axis: "x" | "y",
+	delta: number,
+) {
+	const style = getComputedStyle(element);
+	const overflow = axis === "x" ? style.overflowX : style.overflowY;
+	if (overflow !== "auto" && overflow !== "scroll") return false;
+
+	const offset = axis === "x" ? element.scrollLeft : element.scrollTop;
+	const range =
+		axis === "x"
+			? element.scrollWidth - element.clientWidth
+			: element.scrollHeight - element.clientHeight;
+	// Horizontal RTL and a reversed flex axis each flip the scroll range.
+	const rtl = axis === "x" && style.direction === "rtl";
+	const reversed =
+		style.display.endsWith("flex") &&
+		style.flexDirection === (axis === "x" ? "row-reverse" : "column-reverse");
+	const min = rtl !== reversed ? -range : 0;
+	const max = min + range;
+
+	// A drag moves the scroll offset in the opposite direction.
+	return delta > 0 ? offset - min > 1 : max - offset > 1;
+}
+
 /**
  * Contains the content rendered when the drawer is open.
  * Handles drag-to-snap and drag-to-dismiss gestures.
@@ -240,26 +266,16 @@ export function DrawerContent<T extends ValidComponent = "div">(
 						? x - currentPointerStart[0]
 						: y - currentPointerStart[1];
 
-				if (Math.abs(delta) >= 0.3) {
-					const content = dialogCtx.contentRef();
-					const scrollParent = getScrollParent(target);
-					if (content && scrollParent && scrollParent !== content) {
-						// If scrollParent is inside the content it might own this drag
-						if (content.contains(scrollParent)) {
-							const canScroll =
-								delta < 0
-									? axis === "y"
-										? scrollParent.scrollTop > 0
-										: scrollParent.scrollLeft > 0
-									: axis === "y"
-										? scrollParent.scrollHeight - scrollParent.scrollTop >
-											scrollParent.clientHeight + 1
-										: scrollParent.scrollWidth - scrollParent.scrollLeft >
-											scrollParent.clientWidth + 1;
-							if (canScroll) {
-								onUp();
-								return;
-							}
+				const content = dialogCtx.contentRef();
+				if (content && Math.abs(delta) >= 0.3) {
+					for (
+						let scroller = getScrollParent(target);
+						scroller !== content && content.contains(scroller);
+						scroller = getScrollParent(scroller.parentElement)
+					) {
+						if (canScrollInDirection(scroller, axis, delta)) {
+							onUp();
+							return;
 						}
 					}
 				}

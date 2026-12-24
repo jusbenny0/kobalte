@@ -140,6 +140,93 @@ describe("Drawer", () => {
 		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
 
+	it.each([
+		{ side: "top", dir: "ltr", edge: 200, oppositeEdge: 0 },
+		{ side: "bottom", dir: "ltr", edge: 0, oppositeEdge: 200 },
+		{ side: "left", dir: "ltr", edge: 200, oppositeEdge: 0 },
+		{ side: "right", dir: "ltr", edge: 0, oppositeEdge: 200 },
+		{ side: "left", dir: "rtl", edge: 0, oppositeEdge: -200 },
+		{ side: "right", dir: "rtl", edge: -200, oppositeEdge: 0 },
+		{
+			side: "bottom",
+			dir: "ltr",
+			flexDirection: "column-reverse",
+			edge: -200,
+			oppositeEdge: 0,
+		},
+		{
+			side: "right",
+			dir: "rtl",
+			flexDirection: "row-reverse",
+			edge: 0,
+			oppositeEdge: 200,
+		},
+	] as const)(
+		"only drags the $side drawer at scroll offset $edge in $dir",
+		({ side, dir, edge, oppositeEdge, ...rest }) => {
+			const scrollerStyle = {
+				overflow: "auto",
+				direction: dir,
+				...("flexDirection" in rest && {
+					display: "flex",
+					"flex-direction": rest.flexDirection,
+				}),
+			} as const;
+			const horizontal = side === "left" || side === "right";
+			const delta = side === "left" || side === "top" ? -20 : 20;
+			const offset = horizontal ? "scrollLeft" : "scrollTop";
+			const { getByTestId } = render(() => (
+				<Drawer.Root open side={side}>
+					<Drawer.Content data-testid="content">
+						<Drawer.Title>Drawer</Drawer.Title>
+						<div data-testid="outer" style={scrollerStyle}>
+							<div data-testid="inner" style={scrollerStyle}>
+								<span data-testid="target">Scrollable content</span>
+							</div>
+						</div>
+					</Drawer.Content>
+				</Drawer.Root>
+			));
+			flush();
+
+			const content = getByTestId("content");
+			const outer = getByTestId("outer");
+			const inner = getByTestId("inner");
+			const target = getByTestId("target");
+			for (const scroller of [outer, inner]) {
+				Object.defineProperties(scroller, {
+					[horizontal ? "scrollWidth" : "scrollHeight"]: { value: 300 },
+					[horizontal ? "clientWidth" : "clientHeight"]: { value: 100 },
+				});
+			}
+
+			const drag = (innerOffset: number, outerOffset: number) => {
+				inner[offset] = innerOffset;
+				outer[offset] = outerOffset;
+				fireEvent.pointerDown(target, {
+					button: 0,
+					pointerType: "mouse",
+					clientX: 100,
+					clientY: 100,
+				});
+				fireEvent.pointerMove(target, {
+					pointerType: "mouse",
+					clientX: horizontal ? 100 + delta : 100,
+					clientY: horizontal ? 100 : 100 + delta,
+				});
+				flush();
+				const dragging = content.style.transitionDuration === "0ms";
+				fireEvent.pointerUp(target, { pointerType: "mouse" });
+				flush();
+				return dragging;
+			};
+
+			expect(drag(oppositeEdge, edge)).toBe(false);
+			expect(drag(edge, oppositeEdge)).toBe(false);
+			expect(drag(edge, edge)).toBe(true);
+		},
+	);
+
 	describe("dismissing after being opened with the trigger", () => {
 		const openWithTrigger = async (onOpenChange: (open: boolean) => void) => {
 			const result = render(() => (
