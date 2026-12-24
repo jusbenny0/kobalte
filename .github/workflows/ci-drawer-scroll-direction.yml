@@ -1,0 +1,32 @@
+name: Drawer scroll direction
+
+on:
+  push:
+    branches: [ci/drawer-scroll-direction]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm -F @kobalte/core run test:ssr
+        if: always()
+      - run: pnpm -F @kobalte/core run test:hydrate
+        if: always()
+      - run: pnpm -F @kobalte/core exec tsc --noEmit
+        if: always()
+      - run: |
+          pnpm exec biome check packages/core/src/drawer
+          pnpm exec prettier --check .changeset/drawer-scroll-direction.md
+        if: always()
