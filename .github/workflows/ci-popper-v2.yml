@@ -1,0 +1,27 @@
+name: ci-popper-v2
+on:
+  push:
+    branches: [ci/popper-placement-v2]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec biome ci packages .changeset
+      - run: pnpm test
+        env: { CI: "true", NODE_OPTIONS: "--max_old_space_size=4096" }
+      - run: pnpm --filter @kobalte/core run typecheck
+      - run: pnpm build:libs
+      - name: new tests must fail with the sources of main
+        run: |
+          git checkout -q eb1b2739 -- packages/core/src/popper/popper-root.tsx packages/core/src/hover-card/hover-card-root.tsx packages/core/src/tooltip/tooltip-root.tsx
+          cd packages/core
+          if pnpm exec vitest run src/popper/popper-placement-change.test.tsx; then exit 1; fi
