@@ -22,7 +22,15 @@ function show(toastComponent: ToastComponent, options?: ShowToastOptions) {
 
 /** Update the toast of the given id with a new rendered component. */
 function update(id: number, toastComponent: ToastComponent) {
-	toastStore.update(id, { id, toastComponent, dismiss: false, update: true });
+	const existing = toastStore.get(id);
+	if (!existing) return;
+	toastStore.update(id, {
+		id,
+		toastComponent,
+		dismiss: false,
+		update: true,
+		region: existing.region,
+	});
 }
 
 /** Adds a new promise-based toast to the visible toasts or queue depending on current state and limit, and return the id of the created toast. */

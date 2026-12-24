@@ -716,6 +716,212 @@ describe("Toast", () => {
 			expect(defaultRegionToasts.length).toBe(3);
 			expect(customRegionToasts.length).toBe(2);
 		});
+
+		it("keeps a toast in its region when updated", async () => {
+			const { getByTestId } = render(() => (
+				<>
+					<Toast.Region>
+						<Toast.List data-testid="default-region" />
+					</Toast.Region>
+					<Toast.Region regionId="custom-id">
+						<Toast.List data-testid="custom-region" />
+					</Toast.Region>
+				</>
+			));
+
+			const customId = toaster.show(
+				(props) => <Toast.Root toastId={props.toastId}>Initial</Toast.Root>,
+				{ region: "custom-id" },
+			);
+			await Promise.resolve();
+			flush();
+
+			const defaultRegion = getByTestId("default-region");
+			const customRegion = getByTestId("custom-region");
+
+			expect(defaultRegion.querySelectorAll('[role="status"]')).toHaveLength(0);
+			expect(customRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+			expect(customRegion).toHaveTextContent("Initial");
+
+			toaster.update(customId, (props) => (
+				<Toast.Root toastId={props.toastId}>Updated</Toast.Root>
+			));
+			await Promise.resolve();
+			flush();
+
+			expect(defaultRegion.querySelectorAll('[role="status"]')).toHaveLength(0);
+			expect(customRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+			expect(customRegion).toHaveTextContent("Updated");
+
+			toaster.update(customId, (props) => (
+				<Toast.Root toastId={props.toastId}>Updated again</Toast.Root>
+			));
+			await Promise.resolve();
+			flush();
+
+			expect(defaultRegion.querySelectorAll('[role="status"]')).toHaveLength(0);
+			expect(customRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+			expect(customRegion).toHaveTextContent("Updated again");
+
+			const defaultId = toaster.show((props) => (
+				<Toast.Root toastId={props.toastId}>Default initial</Toast.Root>
+			));
+			await Promise.resolve();
+			flush();
+
+			toaster.update(defaultId, (props) => (
+				<Toast.Root toastId={props.toastId}>Default updated</Toast.Root>
+			));
+			await Promise.resolve();
+			flush();
+
+			expect(defaultRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+			expect(defaultRegion).toHaveTextContent("Default updated");
+			expect(customRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+			expect(customRegion).toHaveTextContent("Updated again");
+		});
+
+		it("keeps an updated toast visible without a default region", async () => {
+			const { getByTestId } = render(() => (
+				<Toast.Region regionId="custom-id">
+					<Toast.List data-testid="custom-region" />
+				</Toast.Region>
+			));
+
+			const id = toaster.show(
+				(props) => <Toast.Root toastId={props.toastId}>Initial</Toast.Root>,
+				{ region: "custom-id" },
+			);
+			await Promise.resolve();
+			flush();
+
+			const customRegion = getByTestId("custom-region");
+			expect(customRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+			expect(customRegion).toHaveTextContent("Initial");
+
+			toaster.update(id, (props) => (
+				<Toast.Root toastId={props.toastId}>Updated</Toast.Root>
+			));
+			await Promise.resolve();
+			flush();
+
+			expect(customRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+			expect(customRegion).toHaveTextContent("Updated");
+		});
+
+		it("keeps a promise toast in its region when fulfilled", async () => {
+			let resolveCustom!: (value: string) => void;
+			const customPromise = new Promise<string>((resolve) => {
+				resolveCustom = resolve;
+			});
+			let resolveDefault!: (value: string) => void;
+			const defaultPromise = new Promise<string>((resolve) => {
+				resolveDefault = resolve;
+			});
+
+			const { getByTestId } = render(() => (
+				<>
+					<Toast.Region>
+						<Toast.List data-testid="default-region" />
+					</Toast.Region>
+					<Toast.Region regionId="custom-id">
+						<Toast.List data-testid="custom-region" />
+					</Toast.Region>
+				</>
+			));
+
+			toaster.promise(
+				customPromise,
+				(props) => (
+					<Toast.Root toastId={props.toastId}>
+						{props.state} - {props.data}
+					</Toast.Root>
+				),
+				{ region: "custom-id" },
+			);
+			await Promise.resolve();
+			flush();
+
+			const defaultRegion = getByTestId("default-region");
+			const customRegion = getByTestId("custom-region");
+
+			expect(defaultRegion.querySelectorAll('[role="status"]')).toHaveLength(0);
+			expect(customRegion).toHaveTextContent("pending");
+
+			resolveCustom("data");
+			await Promise.resolve();
+			await Promise.resolve();
+			await Promise.resolve();
+			flush();
+
+			expect(defaultRegion.querySelectorAll('[role="status"]')).toHaveLength(0);
+			expect(customRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+			expect(customRegion).toHaveTextContent("fulfilled - data");
+
+			toaster.promise(defaultPromise, (props) => (
+				<Toast.Root toastId={props.toastId}>
+					{props.state} - {props.data}
+				</Toast.Root>
+			));
+			await Promise.resolve();
+			flush();
+
+			resolveDefault("ok");
+			await Promise.resolve();
+			await Promise.resolve();
+			await Promise.resolve();
+			flush();
+
+			expect(defaultRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+			expect(defaultRegion).toHaveTextContent("fulfilled - ok");
+			expect(customRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+		});
+
+		it("keeps a promise toast in its region when rejected", async () => {
+			let rejectCustom!: (reason: Error) => void;
+			const customPromise = new Promise<string>((_, reject) => {
+				rejectCustom = reject;
+			});
+
+			const { getByTestId } = render(() => (
+				<>
+					<Toast.Region>
+						<Toast.List data-testid="default-region" />
+					</Toast.Region>
+					<Toast.Region regionId="custom-id">
+						<Toast.List data-testid="custom-region" />
+					</Toast.Region>
+				</>
+			));
+
+			toaster.promise<string, Error>(
+				customPromise,
+				(props) => (
+					<Toast.Root toastId={props.toastId}>
+						{props.state} - {props.error?.message}
+					</Toast.Root>
+				),
+				{ region: "custom-id" },
+			);
+			await Promise.resolve();
+			flush();
+
+			const defaultRegion = getByTestId("default-region");
+			const customRegion = getByTestId("custom-region");
+
+			expect(defaultRegion.querySelectorAll('[role="status"]')).toHaveLength(0);
+			expect(customRegion).toHaveTextContent("pending");
+
+			rejectCustom(new Error("error"));
+			await Promise.resolve();
+			await Promise.resolve();
+			await Promise.resolve();
+			flush();
+
+			expect(defaultRegion.querySelectorAll('[role="status"]')).toHaveLength(0);
+			expect(customRegion.querySelectorAll('[role="status"]')).toHaveLength(1);
+			expect(customRegion).toHaveTextContent("rejected - error");
+		});
 	});
 
 	describe("Toast.List", () => {
