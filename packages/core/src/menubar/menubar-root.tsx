@@ -120,6 +120,27 @@ export function MenubarRoot<T extends ValidComponent = "div">(
 		new Map<string, Array<HTMLElement>>(),
 	);
 
+	const menuTriggers = new Map<string, Accessor<HTMLElement | undefined>>();
+
+	const moveMenu = (direction: 1 | -1) => {
+		const menus = [...menuRefs().keys()];
+		const current = value();
+		if (direction === -1 && current != null) menus.reverse();
+
+		const currentIndex = current == null ? -1 : menus.indexOf(current);
+		const isEnabled = (menu: string) =>
+			!menuTriggers
+				.get(menu)?.()
+				?.matches(":disabled, [data-disabled], [aria-disabled='true']");
+		const next =
+			menus.slice(currentIndex + 1).find(isEnabled) ??
+			(mergedProps.loop
+				? menus.slice(0, currentIndex).find(isEnabled)
+				: undefined);
+
+		if (next !== undefined) setValue(next);
+	};
+
 	const [autoFocusMenu, setAutoFocusMenu] = createControllableSignal({
 		value: () => mergedProps.autoFocusMenu,
 		defaultValue: () => false,
@@ -144,7 +165,8 @@ export function MenubarRoot<T extends ValidComponent = "div">(
 		menus: () => new Set([...menuRefs().keys()]),
 		menuRefs: () => [...menuRefs().values()].flat(),
 		menuRefMap: () => menuRefs(),
-		registerMenu: (value, refs) => {
+		registerMenu: (value, refs, triggerRef) => {
+			menuTriggers.set(value, triggerRef);
 			setMenuRefs((prev) => {
 				const map = new Map<string, Array<HTMLElement>>();
 				for (const [key, val] of prev) {
@@ -155,6 +177,7 @@ export function MenubarRoot<T extends ValidComponent = "div">(
 			});
 		},
 		unregisterMenu: (value: string) => {
+			menuTriggers.delete(value);
 			setMenuRefs((prev) => {
 				prev.delete(value);
 				const map = new Map<string, Array<HTMLElement>>();
@@ -164,40 +187,8 @@ export function MenubarRoot<T extends ValidComponent = "div">(
 				return map;
 			});
 		},
-		nextMenu: () => {
-			const menusArray = [...menuRefs().keys()];
-
-			if (value() == null) {
-				setValue(menusArray[0]);
-				return;
-			}
-
-			const currentIndex = menusArray.indexOf(value()!);
-
-			if (currentIndex === menusArray.length - 1) {
-				if (mergedProps.loop) setValue(menusArray[0]);
-				return;
-			}
-
-			setValue(menusArray[currentIndex + 1]);
-		},
-		previousMenu: () => {
-			const menusArray = [...menuRefs().keys()];
-
-			if (value() == null) {
-				setValue(menusArray[0]);
-				return;
-			}
-
-			const currentIndex = menusArray.indexOf(value()!);
-
-			if (currentIndex === 0) {
-				if (mergedProps.loop) setValue(menusArray[menusArray.length - 1]);
-				return;
-			}
-
-			setValue(menusArray[currentIndex - 1]);
-		},
+		nextMenu: () => moveMenu(1),
+		previousMenu: () => moveMenu(-1),
 		closeMenu: () => {
 			setAutoFocusMenu(false);
 			setValue(undefined);

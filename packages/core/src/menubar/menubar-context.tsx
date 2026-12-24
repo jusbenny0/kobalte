@@ -31,7 +31,11 @@ export interface MenubarContextValue {
 			| ((prev: string | undefined) => string | undefined)
 			| undefined,
 	) => void;
-	registerMenu: (value: string, refs: Array<HTMLElement>) => void;
+	registerMenu: (
+		value: string,
+		refs: Array<HTMLElement>,
+		triggerRef: Accessor<HTMLElement | undefined>,
+	) => void;
 	unregisterMenu: (value: string) => void;
 	nextMenu: () => void;
 	previousMenu: () => void;
