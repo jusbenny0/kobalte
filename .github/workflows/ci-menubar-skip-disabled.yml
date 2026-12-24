@@ -1,0 +1,36 @@
+name: Menubar disabled trigger
+on:
+  push:
+    branches: [ci/menubar-skip-disabled]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm --filter @kobalte/core test:ssr
+      - run: pnpm --filter @kobalte/core test:hydrate
+      - run: pnpm --filter @kobalte/core typecheck
+      - run: pnpm exec biome check packages/core/src/menu/menu.tsx packages/core/src/menubar
+      - name: Compare keyboard behavior before and after the fix in Chromium
+        run: |
+          pnpm exec vite build --config ci-menubar/app/vite.config.mjs --outDir "$RUNNER_TEMP/fixed"
+          git restore --source 86c9c585 --worktree -- packages/core/src/menu/menu.tsx packages/core/src/menubar/menubar-{context,root}.tsx
+          pnpm exec vite build --config ci-menubar/app/vite.config.mjs --outDir "$RUNNER_TEMP/base"
+          mkdir "$RUNNER_TEMP/pw"
+          cp ci-menubar/browser.mjs "$RUNNER_TEMP/pw/"
+          cd "$RUNNER_TEMP/pw"
+          npm install --no-audit --no-fund playwright@1.61.1
+          npx playwright install --with-deps chromium
+          node browser.mjs
