@@ -1,5 +1,5 @@
 import { render } from "@solidjs/web";
-import * as Menubar from "../../packages/core/src/menubar/index.ts";
+import * as Menubar from "../../packages/core/src/menubar/index.tsx";
 
 render(
 	() => (

@@ -15,7 +15,7 @@ try {
 			["Last", "ArrowLeft", "First"],
 		]) {
 			await page.getByRole("menuitem", { name: start, exact: true }).click();
-			await page.getByRole("menuitem", { name: `${start} item` }).waitFor();
+			await page.getByRole("menuitem", { name: `${start} item` }).focus();
 			await page.keyboard.press(key);
 			const opened = version === "base" ? "Middle" : destination;
 			await page.getByRole("menuitem", { name: `${opened} item` }).waitFor();
