@@ -35,6 +35,9 @@ export interface SliderState {
 
 	setThumbDragging(index: number, dragging: boolean): void;
 
+	/** Ends the drag of a removed thumb, without calling `onChangeEnd`. */
+	cancelThumbDragging(index: number): void;
+
 	readonly focusedThumb: Accessor<number | undefined>;
 
 	setFocusedThumb(index: number | undefined): void;
@@ -95,6 +98,7 @@ export function createSliderState(props: StateOpts): SliderState {
 	let dirty = false;
 	let keyboardUpdatePending = false;
 	let pendingBlurCommit = false;
+	let pendingDragEnd = false;
 	const [keyboardTick, setKeyboardTick] = createSignal(0);
 	const isReadOnly = props.isReadOnly ?? (() => false);
 
@@ -133,7 +137,9 @@ export function createSliderState(props: StateOpts): SliderState {
 
 	// Per-thumb flags, written by index. A missing entry reads as `false`, so
 	// the arrays start empty instead of being sized from `values()`.
-	const [isDragging, setIsDragging] = createSignal<boolean[]>([]);
+	const [isDragging, setIsDragging] = createSignal<boolean[]>([], {
+		ownedWrite: true,
+	});
 	const [isEditables, setEditables] = createSignal<boolean[]>([]);
 	const [focusedIndex, setFocusedIndex] = createSignal<number | undefined>(
 		undefined,
@@ -229,25 +235,39 @@ export function createSliderState(props: StateOpts): SliderState {
 		setValues((prev) => [...replaceIndex(prev, index, snappedValue)]);
 	};
 
+	// Update from the pending array: the signal still holds the previous one
+	// until the next flush, and several thumbs can be removed in the same one.
+	const writeDragging = (index: number, dragging: boolean) =>
+		setIsDragging((prev) => {
+			const next = prev.slice();
+			next[index] = dragging;
+			return next;
+		});
+
+	const flushDragEnd = () => {
+		dirty = false;
+		pendingBlurCommit = false;
+		pendingDragEnd = false;
+		mergedProps.onChangeEnd?.(values());
+	};
+
 	const updateDragging = (index: number, dragging: boolean) => {
+		// A drag that is already active must be able to end.
 		if (
-			mergedProps.isDisabled!() ||
 			!isThumbEditable(index) ||
-			(dragging && isReadOnly())
+			(dragging && (mergedProps.isDisabled!() || isReadOnly()))
 		)
 			return;
 
 		const wasDragging = isDragging()[index] ?? false;
-		// Read back the array being written: the signal still holds the
-		// previous one until the next flush.
-		const nextDragging = isDragging().slice();
-		nextDragging[index] = dragging;
-		setIsDragging(nextDragging);
+		const nextDragging = writeDragging(index, dragging);
 
-		if (wasDragging && !nextDragging.some(Boolean)) {
-			dirty = false;
-			pendingBlurCommit = false;
-			mergedProps.onChangeEnd?.(values());
+		if (wasDragging) {
+			if (!nextDragging.some(Boolean)) {
+				flushDragEnd();
+			} else if (!dragging) {
+				pendingDragEnd = true;
+			}
 		}
 	};
 
@@ -328,9 +348,16 @@ export function createSliderState(props: StateOpts): SliderState {
 		setThumbPercent,
 		isThumbDragging: (index) => isDragging()[index] ?? false,
 		setThumbDragging: updateDragging,
+		cancelThumbDragging: (index) => {
+			const nextDragging = writeDragging(index, false);
+			if (pendingDragEnd && !nextDragging.some(Boolean)) {
+				flushDragEnd();
+			}
+		},
 		focusedThumb: focusedIndex,
 		setFocusedThumb: (index: number | undefined) => {
-			if (index === undefined && dirty) {
+			// A drag that is still active reports the change when it ends.
+			if (index === undefined && dirty && !isDragging().some(Boolean)) {
 				dirty = false;
 				if (keyboardUpdatePending) {
 					pendingBlurCommit = true;

@@ -15,11 +15,17 @@ export interface SliderContextValue {
 	dataset: Accessor<SliderDataSet>;
 	state: SliderState;
 	thumbs: Accessor<CollectionItemWithRef[]>;
-	onSlideStart: ((index: number, value: number) => void) | undefined;
-	onSlideMove:
-		| ((deltas: { deltaX: number; deltaY: number }) => void)
+	onSlideStart:
+		| ((index: number, value: number, pointerId?: number) => void)
 		| undefined;
-	onSlideEnd: (() => void) | undefined;
+	onSlideMove:
+		| ((deltas: { deltaX: number; deltaY: number }, pointerId?: number) => void)
+		| undefined;
+	onSlideEnd: ((pointerId?: number) => void) | undefined;
+	/** Drops the matching drags, without calling `onChangeEnd`. */
+	cancelSlides: (
+		matches: (index: number, pointerId: number) => boolean,
+	) => void;
 	onStepKeyDown: (event: KeyboardEvent, index: number) => void;
 	isSlidingFromLeft: () => boolean;
 	isSlidingFromBottom: () => boolean;

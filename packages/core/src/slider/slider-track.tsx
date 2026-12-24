@@ -1,6 +1,6 @@
 import { callHandler } from "@kobalte/utils";
 import type { JSX, ValidComponent } from "@solidjs/web";
-import { createSignal, omit, untrack } from "solid-js";
+import { createSignal, omit, onCleanup, untrack } from "solid-js";
 
 import { useFormControlContext } from "../form-control/index.ts";
 import {
@@ -17,6 +17,7 @@ export interface SliderTrackCommonProps<T extends HTMLElement = HTMLElement> {
 	onPointerDown: JSX.EventHandlerUnion<T, PointerEvent>;
 	onPointerMove: JSX.EventHandlerUnion<T, PointerEvent>;
 	onPointerUp: JSX.EventHandlerUnion<T, PointerEvent>;
+	onLostPointerCapture: JSX.EventHandlerUnion<T, PointerEvent>;
 }
 
 export interface SliderTrackRenderProps
@@ -42,6 +43,7 @@ export function SliderTrack<T extends ValidComponent = "div">(
 		"onPointerDown",
 		"onPointerMove",
 		"onPointerUp",
+		"onLostPointerCapture",
 	);
 
 	const [sRect, setRect] = createSignal<DOMRect>();
@@ -74,7 +76,20 @@ export function SliderTrack<T extends ValidComponent = "div">(
 		);
 	}
 
-	let startPosition = 0;
+	// The last position of each pointer that was pressed on the track.
+	const startPositions = new Map<number, number>();
+
+	const endSlide = (pointerId: number) => {
+		if (!startPositions.delete(pointerId)) return;
+
+		setRect(undefined);
+		context.onSlideEnd?.(pointerId);
+	};
+
+	// A removed element doesn't receive the end of its drag.
+	onCleanup(() => {
+		context.cancelSlides((_, pointerId) => startPositions.has(pointerId));
+	});
 
 	const onPointerDown: JSX.EventHandlerUnion<HTMLElement, PointerEvent> = (
 		e,
@@ -95,10 +110,12 @@ export function SliderTrack<T extends ValidComponent = "div">(
 		const value = getValueFromPointer(
 			context.state.orientation() === "horizontal" ? e.clientX : e.clientY,
 		);
-		startPosition =
-			context.state.orientation() === "horizontal" ? e.clientX : e.clientY;
-		const closestIndex = getClosestValueIndex(context.state.values(), value);
-		context.onSlideStart?.(closestIndex, value);
+		startPositions.set(
+			e.pointerId,
+			context.state.orientation() === "horizontal" ? e.clientX : e.clientY,
+		);
+		const index = getClosestValueIndex(context.state.values(), value);
+		context.onSlideStart?.(index, value, e.pointerId);
 	};
 
 	const onPointerMove: JSX.EventHandlerUnion<HTMLElement, PointerEvent> = (
@@ -113,13 +130,20 @@ export function SliderTrack<T extends ValidComponent = "div">(
 
 		const target = e.target as HTMLElement;
 
-		if (target.hasPointerCapture(e.pointerId)) {
-			context.onSlideMove?.({
-				deltaX: e.clientX - startPosition,
-				deltaY: e.clientY - startPosition,
-			});
-			startPosition =
-				context.state.orientation() === "horizontal" ? e.clientX : e.clientY;
+		const startPosition = startPositions.get(e.pointerId);
+
+		if (startPosition !== undefined && target.hasPointerCapture(e.pointerId)) {
+			context.onSlideMove?.(
+				{
+					deltaX: e.clientX - startPosition,
+					deltaY: e.clientY - startPosition,
+				},
+				e.pointerId,
+			);
+			startPositions.set(
+				e.pointerId,
+				context.state.orientation() === "horizontal" ? e.clientX : e.clientY,
+			);
 		}
 	};
 
@@ -135,9 +159,24 @@ export function SliderTrack<T extends ValidComponent = "div">(
 
 		if (target.hasPointerCapture(e.pointerId)) {
 			target.releasePointerCapture(e.pointerId);
-			setRect(undefined);
-			context.onSlideEnd?.();
+			endSlide(e.pointerId);
 		}
+	};
+
+	// Every drag ends by losing the pointer capture, but not always with a
+	// `pointerup`, for example when a scroll cancels the pointer.
+	const onLostPointerCapture: JSX.EventHandlerUnion<
+		HTMLElement,
+		PointerEvent
+	> = (e) => {
+		callHandler(
+			e,
+			props.onLostPointerCapture as
+				| JSX.EventHandlerUnion<HTMLElement, PointerEvent>
+				| undefined,
+		);
+
+		endSlide(e.pointerId);
 	};
 
 	return (
@@ -147,6 +186,7 @@ export function SliderTrack<T extends ValidComponent = "div">(
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}
 			onPointerUp={onPointerUp}
+			onLostPointerCapture={onLostPointerCapture}
 			{...context.dataset()}
 			{...others}
 		/>

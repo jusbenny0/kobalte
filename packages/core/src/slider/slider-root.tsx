@@ -236,37 +236,43 @@ export function SliderRoot<T extends ValidComponent = "div">(
 
 	const [trackRef, setTrackRef] = createSignal<HTMLElement>();
 
-	let currentPosition: number | null = null;
+	// Indexed by thumb, several of them can be dragged at once.
+	const currentPositions: (number | undefined)[] = [];
 	let trackRect: DOMRect | undefined;
-	const onSlideStart = (index: number, value: number) => {
+	// The thumb each pointer drags, whether it was pressed on the thumb or on the
+	// track. The last pointer pressed on a thumb owns it, earlier ones are ignored.
+	const slides = new Map<number, number>();
+	const getSlidingThumb = (pointerId?: number) =>
+		pointerId === undefined ? state.focusedThumb() : slides.get(pointerId);
+
+	const onSlideStart = (index: number, value: number, pointerId?: number) => {
 		if (isReadOnly()) return;
+
+		for (const [activePointerId, activeIndex] of slides) {
+			if (activePointerId === pointerId || activeIndex === index) {
+				onSlideEnd(activePointerId);
+			}
+		}
+		if (pointerId !== undefined) slides.set(pointerId, index);
 
 		trackRect = trackRef()?.getBoundingClientRect();
 		state.setFocusedThumb(index);
 		state.setThumbDragging(index, true);
 		state.setThumbValue(index, value);
-		currentPosition = null;
+		currentPositions[index] = undefined;
 	};
 
-	const onSlideMove = ({
-		deltaX,
-		deltaY,
-	}: {
-		deltaX: number;
-		deltaY: number;
-	}) => {
-		const active = state.focusedThumb();
-
-		if (isReadOnly() || active === undefined) {
+	const onSlideMove = (
+		{ deltaX, deltaY }: { deltaX: number; deltaY: number },
+		pointerId?: number,
+	) => {
+		const index = getSlidingThumb(pointerId);
+		if (isReadOnly() || index === undefined || index >= state.values().length) {
 			return;
 		}
 
 		const rect = trackRect ?? (trackRect = trackRef()!.getBoundingClientRect());
 		const size = isVertical() ? rect.height : rect.width;
-
-		if (currentPosition === null) {
-			currentPosition = state.getThumbPercent(state.focusedThumb()!) * size;
-		}
 
 		let delta = isVertical() ? deltaY : deltaX;
 		if (
@@ -276,12 +282,14 @@ export function SliderRoot<T extends ValidComponent = "div">(
 			delta = -delta;
 		}
 
-		currentPosition += delta;
+		const currentPosition =
+			(currentPositions[index] ?? state.getThumbPercent(index) * size) + delta;
+		currentPositions[index] = currentPosition;
 		const percent = clamp(currentPosition / size, 0, 1);
 		const nextValues = getNextSortedValues(
 			state.values(),
 			currentPosition,
-			active,
+			index,
 		);
 
 		if (
@@ -291,17 +299,27 @@ export function SliderRoot<T extends ValidComponent = "div">(
 			)
 		) {
 			// `setThumbPercent` reports the change through `onChange`.
-			state.setThumbPercent(state.focusedThumb()!, percent);
+			state.setThumbPercent(index, percent);
 		}
 	};
 
-	const onSlideEnd = () => {
-		trackRect = undefined;
-		const activeThumb = state.focusedThumb();
+	const onSlideEnd = (pointerId?: number) => {
+		const index = getSlidingThumb(pointerId);
+		if (index === undefined) return;
 
-		if (activeThumb !== undefined) {
-			state.setThumbDragging(activeThumb, false);
-			(thumbs()[activeThumb].ref() as HTMLElement).focus();
+		trackRect = undefined;
+		if (pointerId !== undefined) slides.delete(pointerId);
+		state.setThumbDragging(index, false);
+		// The thumb may have been removed during the drag.
+		(thumbs()[index]?.ref() as HTMLElement | undefined)?.focus();
+	};
+
+	const cancelSlides: SliderContextValue["cancelSlides"] = (matches) => {
+		for (const [pointerId, index] of slides) {
+			if (!matches(index, pointerId)) continue;
+
+			slides.delete(pointerId);
+			state.cancelThumbDragging(index);
 		}
 	};
 
@@ -401,6 +419,7 @@ export function SliderRoot<T extends ValidComponent = "div">(
 		onSlideStart,
 		onSlideMove,
 		onSlideEnd,
+		cancelSlides,
 		onStepKeyDown,
 		isSlidingFromLeft,
 		isSlidingFromBottom,

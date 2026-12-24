@@ -23,6 +23,7 @@ import {
 	createUniqueId,
 	merge,
 	omit,
+	onCleanup,
 	type Ref,
 	untrack,
 	useContext,
@@ -51,6 +52,7 @@ export interface SliderThumbCommonProps<T extends HTMLElement = HTMLElement> {
 	onPointerDown: JSX.EventHandlerUnion<T, PointerEvent>;
 	onPointerMove: JSX.EventHandlerUnion<T, PointerEvent>;
 	onPointerUp: JSX.EventHandlerUnion<T, PointerEvent>;
+	onLostPointerCapture: JSX.EventHandlerUnion<T, PointerEvent>;
 	onFocus: JSX.EventHandlerUnion<T, FocusEvent>;
 	onBlur: JSX.EventHandlerUnion<T, FocusEvent>;
 	"aria-label": string | undefined;
@@ -102,6 +104,7 @@ export function SliderThumb<T extends ValidComponent = "span">(
 		"onPointerDown",
 		"onPointerMove",
 		"onPointerUp",
+		"onLostPointerCapture",
 		"onFocus",
 		"onBlur",
 		...FORM_CONTROL_FIELD_PROP_NAMES,
@@ -151,7 +154,19 @@ export function SliderThumb<T extends ValidComponent = "span">(
 		return context.inverted() ? "translateX(50%)" : "translateX(-50%)";
 	};
 
-	let startPosition = 0;
+	// The last position of each pointer that was pressed on the thumb.
+	const startPositions = new Map<number, number>();
+
+	const endSlide = (pointerId: number) => {
+		if (startPositions.delete(pointerId)) context.onSlideEnd?.(pointerId);
+	};
+
+	// A removed thumb doesn't receive the end of its drag. Cancel only the
+	// pointers this thumb owns, so a drag held by the track survives when
+	// thumbs are replaced (for example with `<For each={value()}>`).
+	onCleanup(() => {
+		context.cancelSlides((_, pointerId) => startPositions.has(pointerId));
+	});
 
 	const onKeyDown: JSX.EventHandlerUnion<any, KeyboardEvent> = (e) => {
 		callHandler(e, mergedProps.onKeyDown);
@@ -172,11 +187,13 @@ export function SliderThumb<T extends ValidComponent = "span">(
 		target.setPointerCapture(e.pointerId);
 		target.focus();
 
-		startPosition =
-			context.state.orientation() === "horizontal" ? e.clientX : e.clientY;
+		startPositions.set(
+			e.pointerId,
+			context.state.orientation() === "horizontal" ? e.clientX : e.clientY,
+		);
 
 		if (value() !== undefined) {
-			context.onSlideStart?.(index(), value()!);
+			context.onSlideStart?.(index(), value()!, e.pointerId);
 		}
 	};
 
@@ -186,15 +203,19 @@ export function SliderThumb<T extends ValidComponent = "span">(
 
 		const target = e.currentTarget as HTMLElement;
 
-		if (target.hasPointerCapture(e.pointerId)) {
+		const startPosition = startPositions.get(e.pointerId);
+
+		if (startPosition !== undefined && target.hasPointerCapture(e.pointerId)) {
 			const delta = {
 				deltaX: e.clientX - startPosition,
 				deltaY: e.clientY - startPosition,
 			};
 
-			context.onSlideMove?.(delta);
-			startPosition =
-				context.state.orientation() === "horizontal" ? e.clientX : e.clientY;
+			context.onSlideMove?.(delta, e.pointerId);
+			startPositions.set(
+				e.pointerId,
+				context.state.orientation() === "horizontal" ? e.clientX : e.clientY,
+			);
 		}
 	};
 
@@ -206,8 +227,18 @@ export function SliderThumb<T extends ValidComponent = "span">(
 
 		if (target.hasPointerCapture(e.pointerId)) {
 			target.releasePointerCapture(e.pointerId);
-			context.onSlideEnd?.();
+			endSlide(e.pointerId);
 		}
+	};
+
+	// Every drag ends by losing the pointer capture, but not always with a
+	// `pointerup`, for example when a scroll cancels the pointer.
+	const onLostPointerCapture: JSX.EventHandlerUnion<any, PointerEvent> = (
+		e,
+	) => {
+		e.stopPropagation();
+		callHandler(e, mergedProps.onLostPointerCapture);
+		endSlide(e.pointerId);
 	};
 
 	const onFocus: JSX.EventHandlerUnion<any, FocusEvent> = (e) => {
@@ -269,6 +300,7 @@ export function SliderThumb<T extends ValidComponent = "span">(
 				onPointerDown={onPointerDown}
 				onPointerMove={onPointerMove}
 				onPointerUp={onPointerUp}
+				onLostPointerCapture={onLostPointerCapture}
 				onFocus={onFocus}
 				onBlur={onBlur}
 				{...context.dataset()}
