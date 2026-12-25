@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [test, test-unskipped, targeted, ssr, hydrate, utils, typecheck, biome, prettier, build, new-tests-on-main, with-962, probe-main, probe-merge]
+        job: [probe-main, probe-merge]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -48,7 +48,7 @@ jobs:
             probe-*)
               cd packages/core
               npx vitest run src/popper/zz-probe.test.tsx
-              mkdir /tmp/pw && (cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.55.0 && npx playwright install --with-deps firefox) >/tmp/pw.log 2>&1 || (cat /tmp/pw.log; exit 1)
+              mkdir /tmp/pw && (cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.61.1 && npx playwright install --with-deps chromium firefox webkit) >/tmp/pw.log 2>&1 || (cat /tmp/pw.log; exit 1)
               cp probe/run.mjs probe/table.mjs /tmp/pw/
               npx vite serve . --port 4599 >/tmp/vite.log 2>&1 &
               sleep 8

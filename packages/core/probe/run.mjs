@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-const b = await chromium.launch({ channel: "chrome" });
+const b = await chromium.launch({ });
 const p = await b.newPage({ viewport: { width: 800, height: 900 } });
 p.on("pageerror", (e) => console.log("PAGEERROR", e.message));
 await p.goto("http://localhost:4599/probe/index.html?k=Popover"); await p.waitForTimeout(8000);

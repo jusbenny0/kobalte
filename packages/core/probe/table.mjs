@@ -1,5 +1,5 @@
-import { chromium, firefox } from "playwright";
-for (const [name, b] of [["chrome", await chromium.launch({ channel: "chrome" })], ["firefox", await firefox.launch()]]) {
+import { chromium, firefox, webkit } from "playwright";
+for (const [name, b] of [["chromium", await chromium.launch({ })], ["firefox", await firefox.launch()], ["webkit", await webkit.launch()]]) {
 	const p = await b.newPage({ viewport: { width: 800, height: 900 } });
 	const url = "http://localhost:4599/probe/index.html?k=Popover";
 	await p.goto(url); await p.waitForTimeout(8000);
