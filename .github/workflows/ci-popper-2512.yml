@@ -1,0 +1,54 @@
+name: ci popper 2512
+on:
+  push:
+    branches: ["ci/popper-placement-2512"]
+permissions:
+  contents: read
+env:
+  NODE_OPTIONS: "--max_old_space_size=4096"
+  MAIN: 9cf9dda86b4ac8b87ff5463f72f44abdc1be2fa2
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [test, ssr, hydrate, utils, typecheck, biome, prettier, build, new-tests-on-main, without-invalidation, probe-main, probe-merge]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @kobalte/tests --filter @kobalte/utils run build
+      - name: Remove the probe files
+        if: ${{ !startsWith(matrix.job, 'probe') }}
+        run: rm -rf packages/core/probe packages/core/src/popper/zz-probe.test.tsx
+      - name: Put main sources back
+        if: matrix.job == 'new-tests-on-main' || matrix.job == 'probe-main'
+        run: git checkout $MAIN -- packages/core/src/popper/popper-root.tsx packages/core/src/hover-card/hover-card-root.tsx packages/core/src/tooltip/tooltip-root.tsx
+      - name: Run
+        run: |
+          case "${{ matrix.job }}" in
+            test) cd packages/core && pnpm test ;;
+            ssr) cd packages/core && pnpm test:ssr ;;
+            hydrate) cd packages/core && pnpm test:hydrate ;;
+            utils) pnpm --filter @kobalte/utils test ;;
+            typecheck) pnpm typecheck ;;
+            biome) npx biome ci packages .changeset ;;
+            prettier) npx --yes prettier@4.0.0-alpha.10 .changeset/popper-placement-change-once.md "apps/docs/src/routes/docs/core/(1)components/popover.mdx" --check ;;
+            build) pnpm build ;;
+            new-tests-on-main) cd packages/core && ! npx vitest run src/popper/popper-placement-change.test.tsx ;;
+            without-invalidation) cd packages/core && sed -i '/onPositionUpdate={invalidatePolygon}/d' src/hover-card/hover-card-root.tsx src/tooltip/tooltip-root.tsx && ! npx vitest run src/popper/popper-placement-change.test.tsx ;;
+            probe-*)
+              cd packages/core
+              npx vitest run src/popper/zz-probe.test.tsx
+              mkdir /tmp/pw && (cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.55.0 && npx playwright install --with-deps chromium) >/tmp/pw.log 2>&1
+              cp probe/run.mjs /tmp/pw/
+              npx vite serve . --port 4599 >/tmp/vite.log 2>&1 &
+              sleep 8
+              curl -s "localhost:4599/probe/index.html" >/dev/null
+              node /tmp/pw/run.mjs || (cat /tmp/vite.log; exit 1) ;;
+          esac
