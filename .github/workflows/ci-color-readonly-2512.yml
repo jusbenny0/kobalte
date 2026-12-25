@@ -1,0 +1,27 @@
+name: ci-color-readonly-2512
+on:
+  push:
+    branches: [ci/color-readonly-2512]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec biome ci packages .changeset
+      - run: pnpm test
+        env: { CI: "true", NODE_OPTIONS: "--max_old_space_size=4096" }
+      - run: pnpm --filter @kobalte/core run typecheck
+      - run: pnpm build:libs
+      - name: new tests must fail with the sources of main
+        run: |
+          git checkout -q 4437f76833ff4c6a622e92a272193e1ac2d47095 -- packages/core/src/color-area/color-area-root.tsx packages/core/src/color-area/create-color-area-state.ts packages/core/src/color-wheel/color-wheel-root.tsx packages/core/src/color-wheel/create-color-wheel-state.ts 
+          cd packages/core
+          if pnpm exec vitest run src/color-area/color-area.test.tsx src/color-wheel/color-wheel.test.tsx ; then exit 1; fi
