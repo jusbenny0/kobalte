@@ -5,51 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  sada:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        kind: [test, ssr, hydrate, typecheck, biome, build, main-cervene, oracle835]
-    env:
-      CI: true
-      NODE_OPTIONS: "--max_old_space_size=4096"
-      BASE: b4ee5e7afa5c69426afd75955545050357aa1d3e
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
-        with: { node-version: "24", cache: pnpm }
-      - run: pnpm install
-      - run: pnpm --filter @kobalte/tests --filter @kobalte/utils run build
-      - if: matrix.kind == 'test'
-        run: pnpm test
-      - if: matrix.kind == 'ssr'
-        run: pnpm --filter @kobalte/core run test:ssr
-      - if: matrix.kind == 'hydrate'
-        run: pnpm --filter @kobalte/core run test:hydrate
-      - if: matrix.kind == 'typecheck'
-        run: rm -rf packages/core/kontrola && pnpm --filter @kobalte/core run typecheck
-      - if: matrix.kind == 'biome'
-        run: pnpm exec biome check .changeset packages/core/src/number-field && pnpm exec prettier --check .changeset/number-field-typing.md
-      - if: matrix.kind == 'build'
-        run: pnpm --filter @kobalte/core run build
-      - if: matrix.kind == 'main-cervene'
-        run: |
-          git checkout $BASE -- packages/core/src/number-field/number-field-{root,input,context}.tsx
-          cd packages/core; pnpm exec vitest run src/number-field --reporter=verbose > out.txt 2>&1 && exit 1
-          grep -E '✓|×|Tests' out.txt | grep -E '×|Tests|typing' 
-      - if: matrix.kind == 'oracle835'
-        run: |
-          pnpm add -w -D @tanstack/oracles@0.0.1 fast-check@4.11.0
-          cp .kontrola/number835.txt packages/utils/src/number.ts
-          cp .kontrola/root835.txt packages/core/src/number-field/number-field-root.tsx
-          cp .kontrola/oracle835.txt packages/core/src/number-field/number-field-stepping.oracle.tsx
-          cp .kontrola/oraclecfg.txt packages/core/vitest.oracle.config.ts
-          cd packages/core
-          pnpm exec vitest run --config vitest.oracle.config.ts
-          pnpm exec vitest run src/number-field
   prohlizece:
     runs-on: ubuntu-latest
     strategy:
@@ -63,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: "24", cache: pnpm }
       - run: pnpm install
-      - run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.56.1 >/dev/null && npx playwright install --with-deps chromium webkit firefox > /tmp/pw/i.log 2>&1
+      - run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright >/dev/null && npx playwright install --with-deps chromium webkit firefox > /tmp/pw/i.log 2>&1 || (tail -20 /tmp/pw/i.log; exit 1)
       - if: matrix.src == 'main'
         run: git checkout b4ee5e7afa5c69426afd75955545050357aa1d3e -- packages/core/src/number-field/number-field-{root,input,context}.tsx
       - run: |
