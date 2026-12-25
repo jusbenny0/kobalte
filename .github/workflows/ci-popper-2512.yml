@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [probe-main, probe-merge]
+        job: [with-962]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -32,6 +32,7 @@ jobs:
       - name: Run
         run: |
           case "${{ matrix.job }}" in
+            with-962) git config user.email ci@example.com; git config user.name ci; git fetch -q https://github.com/kobaltedev/kobalte pull/962/head && git merge --no-edit FETCH_HEAD && pnpm install --no-frozen-lockfile && cd packages/core && pnpm test && pnpm typecheck ;;
             test) cd packages/core && pnpm test ;;
             ssr) cd packages/core && pnpm test:ssr ;;
             hydrate) cd packages/core && pnpm test:hydrate ;;
