@@ -6,7 +6,7 @@ permissions:
   contents: read
 env:
   NODE_OPTIONS: "--max_old_space_size=4096"
-  MAIN: 9cf9dda86b4ac8b87ff5463f72f44abdc1be2fa2
+  MAIN: b4ee5e7afa5c69426afd75955545050357aa1d3e
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [with-962]
+        job: [test, test-unskipped, targeted, ssr, hydrate, utils, typecheck, biome, prettier, build, new-tests-on-main, with-962, probe-main, probe-merge]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -34,6 +34,8 @@ jobs:
           case "${{ matrix.job }}" in
             with-962) git config user.email ci@example.com; git config user.name ci; git fetch -q https://github.com/kobaltedev/kobalte pull/962/head && git merge --no-edit FETCH_HEAD && pnpm install --no-frozen-lockfile && cd packages/core && pnpm test && pnpm typecheck ;;
             test) cd packages/core && pnpm test ;;
+            test-unskipped) cd packages/core && env -u GITHUB_ACTIONS pnpm test ;;
+            targeted) cd packages/core && npx vitest run src/popper src/popover src/tooltip src/hover-card src/menu src/dropdown-menu src/context-menu src/menubar src/navigation-menu src/select src/combobox src/pinch-zoom.test.tsx ;;
             ssr) cd packages/core && pnpm test:ssr ;;
             hydrate) cd packages/core && pnpm test:hydrate ;;
             utils) pnpm --filter @kobalte/utils test ;;
@@ -46,10 +48,10 @@ jobs:
             probe-*)
               cd packages/core
               npx vitest run src/popper/zz-probe.test.tsx
-              mkdir /tmp/pw && (cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.55.0) >/tmp/pw.log 2>&1 || (cat /tmp/pw.log; exit 1)
-              cp probe/run.mjs /tmp/pw/
+              mkdir /tmp/pw && (cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.55.0 && npx playwright install --with-deps firefox) >/tmp/pw.log 2>&1 || (cat /tmp/pw.log; exit 1)
+              cp probe/run.mjs probe/table.mjs /tmp/pw/
               npx vite serve . --port 4599 >/tmp/vite.log 2>&1 &
               sleep 8
               curl -s "localhost:4599/probe/index.html" >/dev/null || (cat /tmp/vite.log; exit 1)
-              node /tmp/pw/run.mjs || (cat /tmp/vite.log; exit 1) ;;
+              node /tmp/pw/run.mjs && node /tmp/pw/table.mjs || (cat /tmp/vite.log; exit 1) ;;
           esac
