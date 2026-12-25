@@ -1,37 +1,31 @@
 import { createRequire } from "node:module";
 const pw = createRequire("/tmp/pw/x.js")("playwright");
 const S = [
-	["1.5", {}, "1.5"], ["1.05", {}, "1.05"], ["-3", {}, "-3"], ["-0.5", {}, "-0.5"], ["1.x5", {}, "1.x5"],
-	["group", {}, "1234567.5"], ["ff 1.05", { props: { format: false } }, "-1.05"], ["ff 1e", { props: { format: false } }, "1e5"],
-	["str", { mode: "str" }, "-1234.05"], ["num", { mode: "num" }, "-1.05"], ["raw", { mode: "raw" }, "-1.05"], ["raw ff", { mode: "raw", props: { format: false } }, "-1.05"],
-	["de", { locale: "de-DE" }, "1234,05"], ["min0", { props: { minValue: 0 } }, "-3"], ["max100", { props: { maxValue: 100 } }, "150"],
-	["max100 rejected", { props: { maxValue: 100 } }, "150x"], ["str rejected", { mode: "str" }, "1234x"], ["max0", { props: { maxValue: 0 } }, "5"],
-	["lone -", {}, "-"], ["ff lone -", { props: { format: false } }, "-"], ["ff lone .", { props: { format: false } }, "."],
-	["usd", { props: { formatOptions: { style: "currency", currency: "USD" } } }, "12.5"],
-	["pct", { props: { formatOptions: { style: "percent" } } }, "45"], ["trailing 0", {}, "2.50"], ["-0", {}, "-0"], ["-0.05 num", { mode: "num" }, "-0.05"],
-	["frac2", { props: { formatOptions: { maximumFractionDigits: 2 } } }, "1.239"],
-	["middle", { init: 0 }, ["1234.5", "ArrowLeft", "ArrowLeft", "9", "8"]],
-	["backspace", {}, ["1.5", "Backspace", "Backspace", ".25"]],
-	["arrow after 1.", {}, ["1.", "ArrowUp"]], ["arrow after -", {}, ["-", "ArrowUp"]],
-	["edit default", { props: { defaultValue: 1234.5 } }, ["End", "Backspace", "7"]],
-	["no edit", { props: { defaultValue: "1,234.5" } }, []],
-	["allowed", { props: { allowedInput: "RE" } }, "1.5"],
-].filter((s) => s[0] !== "allowed");
+	["submit 150", { submit: 1, props: { maxValue: 100 } }, "150"], ["submit 150x", { submit: 1, props: { maxValue: 100 } }, "150x"], ["submit 1234.5", { submit: 1 }, "1234.5"],
+	["num 1.5", { type: "number", props: { format: false } }, "1.5"], ["num -3", { type: "number", props: { format: false } }, "-3"],
+	["fr", { locale: "fr-FR" }, "-1234,05"], ["ar", { locale: "ar-EG" }, "-12,5"], ["ar digits", { locale: "ar-EG" }, "\u0661\u066b\u0665"], ["-.5 ff", { props: { format: false } }, "-.5"],
+	["paste", {}, ["PASTE:-1,234.50"]], ["paste bad", {}, ["1.", "PASTE:abc"]],
+	["wheel", {}, ["1.", "WHEEL"]], ["inc", {}, ["1.", "INC"]], ["same value", { mode: "str" }, ["1.", "SET:1"]], ["other value", { mode: "str" }, ["1.", "SET:7000"]], ["same raw", { mode: "raw" }, ["1.", "SET:1"]],
+	["replace", {}, ["5", "Shift+Home", "-", "2.5"]],
+];
 const st = (p) => p.evaluate(() => { const i = document.getElementById("i"); return `${i.value}@${i.selectionStart}|h=${document.getElementById("h").value}|now=${i.getAttribute("aria-valuenow")}`; });
 for (const name of ["chromium", "webkit", "firefox"]) {
 	const b = await pw[name].launch();
-	for (const [label, cfg, keys] of S) for (const leave of ["Tab", "Enter", "click", "reset"]) {
-		if (leave === "reset" && !["1.5", "lone -", "edit default"].includes(label)) continue;
+	for (const [label, cfg, keys] of S) for (const leave of cfg.submit ? ["Enter"] : ["Tab"]) {
 		const p = await b.newPage();
 		const errs = []; p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text().slice(0, 200)));
 		const u = new URLSearchParams();
-		if (cfg.mode) u.set("mode", cfg.mode); if (cfg.props) u.set("props", JSON.stringify(cfg.props)); if (cfg.locale) u.set("locale", cfg.locale);
+		if (cfg.mode) u.set("mode", cfg.mode); if (cfg.props) u.set("props", JSON.stringify(cfg.props)); if (cfg.locale) u.set("locale", cfg.locale); if (cfg.type) u.set("type", cfg.type); if (cfg.submit) u.set("submit", "1");
 		await p.goto(`http://localhost:5199/?${u}`);
 		await p.waitForSelector("#i"); await p.focus("#i");
 		for (const k of Array.isArray(keys) ? keys : [keys]) {
-			if (/^[A-Z]/.test(k)) await p.keyboard.press(k); else await p.keyboard.type(k, { delay: 5 });
+			if (k.startsWith("PASTE:")) await p.evaluate((t) => document.execCommand("insertText", false, t), k.slice(6));
+			else if (k === "WHEEL") { await p.hover("#i"); await p.mouse.wheel(0, -100); await p.waitForTimeout(100); }
+			else if (k === "INC") await p.click("#inc");
+			else if (k.startsWith("SET:")) await p.evaluate((v) => { window.setV(v); }, Number(k.slice(4)));
+			else if (/^[A-Z]/.test(k)) await p.keyboard.press(k); else await p.keyboard.type(k, { delay: 5 });
 		}
-		const typed = await st(p);
+		await p.waitForTimeout(20); const typed = await st(p) + " L=" + await p.evaluate(() => JSON.stringify(window.log));
 		await p.evaluate(() => { window.log.length = 0; });
 		if (leave === "click") await p.click("#other"); else if (leave === "reset") await p.click("#reset"); else await p.keyboard.press(leave);
 		await p.waitForTimeout(30);

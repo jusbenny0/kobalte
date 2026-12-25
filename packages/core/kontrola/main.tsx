@@ -25,12 +25,12 @@ function App() {
 		<I18nProvider locale={q.get("locale") ?? "en-US"}>
 			<form onSubmit={(e: any) => { e.preventDefault(); log.push(["submit", new FormData(e.target).get("n")]); }}>
 				<NumberField.Root name="n" {...props} {...extra}>
-					<NumberField.Input id="i" />
+					<NumberField.Input id="i" type={(q.get("type") ?? "text") as any} />
 					<NumberField.HiddenInput id="h" />
 					<NumberField.IncrementTrigger id="inc">+</NumberField.IncrementTrigger>
 				</NumberField.Root>
 				<button type="reset" id="reset">r</button>
-				<button type="button" id="other">o</button>
+				{q.has("submit") && <button type="submit" id="sub">s</button>}<button type="button" id="other">o</button>
 			</form>
 		</I18nProvider>
 	);
