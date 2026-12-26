@@ -214,9 +214,12 @@ function DateFieldEditableSegment(props: {
 	} = context;
 
 	const onBackspaceKeyDown = () => {
+		if (formControlContext.isDisabled() || formControlContext.isReadOnly()) {
+			return;
+		}
+
 		if (
 			numberParser().isValidPartialNumber(mergedProps.segment.text) &&
-			!formControlContext.isReadOnly() &&
 			!mergedProps.segment.isPlaceholder
 		) {
 			const newValue = mergedProps.segment.text.slice(0, -1);

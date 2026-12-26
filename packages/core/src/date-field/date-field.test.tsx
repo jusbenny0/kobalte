@@ -262,6 +262,59 @@ describe("DateField", () => {
 		expect(dayPeriod).toHaveTextContent("PM");
 	});
 
+	it.each([
+		["readOnly", "Backspace"],
+		["readOnly", "Delete"],
+		["disabled", "Backspace"],
+		["disabled", "Delete"],
+	])("keeps the segments of a %s field on %s", (prop, key) => {
+		const onChangeSpy = vi.fn();
+
+		const { getAllByRole } = render(() => (
+			<DateFieldExample
+				granularity="minute"
+				hourCycle={12}
+				defaultValue={new Date(2024, 0, 15, 15, 30)}
+				onChange={onChangeSpy}
+				{...{ [prop]: true }}
+			/>
+		));
+
+		const segments = getAllByRole("spinbutton");
+		const texts = segments.map((el) => el.textContent);
+		expect(texts.at(-1)).toBe("PM");
+
+		for (const segment of segments) {
+			pressKey(segment, key);
+			fireEvent(
+				segment,
+				new InputEvent("beforeinput", {
+					inputType: `deleteContent${key === "Delete" ? "Forward" : "Backward"}`,
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+			flush();
+		}
+
+		expect(segments.map((el) => el.textContent)).toEqual(texts);
+		expect(onChangeSpy).not.toHaveBeenCalled();
+	});
+
+	it("clears the day period on Backspace", () => {
+		const { getAllByRole } = render(() => (
+			<DateFieldExample
+				granularity="minute"
+				hourCycle={12}
+				defaultValue={new Date(2024, 0, 15, 15, 30)}
+			/>
+		));
+
+		const dayPeriod = getAllByRole("spinbutton").at(-1)!;
+		pressKey(dayPeriod, "Backspace");
+		expect(dayPeriod).toHaveAttribute("data-placeholder");
+	});
+
 	it("resets the segments to placeholders when a controlled value becomes undefined", () => {
 		const [value, setValue] = createSignal<Date | undefined>(
 			new Date(2024, 0, 15),
