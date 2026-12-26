@@ -1,0 +1,32 @@
+name: ci-date-picker-form-reset
+on:
+  push:
+    branches: [ci/date-picker-form-reset]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: "24", cache: pnpm }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm exec biome ci packages .changeset
+      - run: pnpm exec prettier --check .changeset/date-picker-form-reset.md
+      - run: pnpm test
+        env: { CI: "true", NODE_OPTIONS: "--max_old_space_size=4096" }
+      - run: pnpm --filter @kobalte/core run test:ssr
+      - run: pnpm --filter @kobalte/core run test:hydrate
+      - run: pnpm --filter @kobalte/core run typecheck
+      - run: pnpm build:libs
+      - name: new tests must fail with the sources of main
+        run: |
+          git checkout -q becec22d7ed5e29ec3a9eefc3f204452c2106d52 -- packages/core/src/date-picker/date-picker-root.tsx packages/core/src/date-picker/date-picker-hidden-input.tsx
+          cd packages/core
+          if pnpm exec vitest run src/date-picker > out.log 2>&1; then cat out.log; exit 1; fi
+          grep -aE "FAIL|Tests " out.log
+          grep -aqE "Tests .*6 failed" out.log
