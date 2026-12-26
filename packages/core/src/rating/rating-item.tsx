@@ -146,7 +146,7 @@ export function RatingItem<T extends ValidComponent = "div">(
 		if (!ref()) return undefined;
 		const i = items.findIndex((v) => v.ref() === ref());
 		if (i === -1) return undefined;
-		return direction() === "ltr" ? i + 1 : items.length - i;
+		return i + 1;
 	});
 	const newValue = () =>
 		RatingContext.isHovering()
