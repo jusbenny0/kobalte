@@ -257,7 +257,11 @@ export function Menu(props: MenuProps) {
 		() => [rootContext.value(), contentRef(), nestedMenus()] as const,
 		([rootValue, contentEl, menus]) => {
 			if (parentMenuContext !== undefined) return;
-			optionalMenubarContext?.registerMenu(rootValue!, [contentEl!, ...menus]);
+			optionalMenubarContext?.registerMenu(
+				rootValue!,
+				[contentEl!, ...menus],
+				triggerRef,
+			);
 		},
 	);
 
